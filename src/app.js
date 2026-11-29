@@ -1111,7 +1111,9 @@ function renderProjectDetail(db, projectId) {
   const naText = nextAct ? nextAct.title : (naStaleOk ? project.next_action : '');
   const finance = db.finance.filter((f) => f.project_id === projectId);
   const incomeTotal = finance.filter((f) => f.type === 'income').reduce((s, f) => s + Number(f.amount), 0);
-  const directExpenseTotal = finance.filter((f) => f.type === 'expense').reduce((s, f) => s + Number(f.amount), 0);
+  // Zelfde regel als in projectRow: kosten staan inclusief btw in amount, de
+  // omzet ernaast al ex btw. Laat deze twee niet uiteenlopen.
+  const directExpenseTotal = finance.filter((f) => f.type === 'expense').reduce((s, f) => s + Number(f.amount) - Number(f.vat_amount || 0), 0);
   const hours = Number(project.estimated_hours || 0);
   const hoursCost = hours * INTERNAL_HOURLY_RATE;
   const revenueForMargin = Number(project.actual_amount || project.forecast_amount || project.value_amount || 0);
@@ -1155,9 +1157,9 @@ function renderProjectDetail(db, projectId) {
       <div class="metric-grid">
         ${metricCard('Forecast', fmtCurrency(project.forecast_amount), project.pricing_model === 'recurring_monthly' ? '/ maand' : project.pricing_model, 'warning')}
         ${metricCard('Werkelijk', fmtCurrency(project.actual_amount), 'goedgekeurd / opgeleverd', 'success')}
-        ${metricCard('Directe kosten', fmtCurrency(directExpenseTotal), `${finance.filter((f) => f.type === 'expense').length} expense-regel(s)`, directExpenseTotal > 0 ? 'warning' : 'default')}
+        ${metricCard('Directe kosten', fmtCurrency(directExpenseTotal), `${finance.filter((f) => f.type === 'expense').length} expense-regel(s), ex btw`, directExpenseTotal > 0 ? 'warning' : 'default')}
         ${metricCard('Uren × €' + INTERNAL_HOURLY_RATE, fmtCurrency(hoursCost), `${fmtNumber(hours, 1)} uur geschat`)}
-        ${metricCard('Marge', fmtCurrency(margin), revenueForMargin ? `${fmtNumber(marginPct * 100, 0)}% van revenue` : '—', margin > 0 ? 'success' : 'danger')}
+        ${metricCard(hours ? 'Marge na uren' : 'Marge', fmtCurrency(margin), revenueForMargin ? `${fmtNumber(marginPct * 100, 0)}% van revenue` : '—', margin > 0 ? 'success' : 'danger')}
         ${metricCard('Open taken', openTasks.length, `${doneTasks.length} klaar`)}
         ${metricCard('Volgende actie', naDate ? dueLabel(naDate) : (naText ? '→' : '—'), naText, dueTone(naDate))}
       </div>

@@ -15,13 +15,19 @@
 //   inkoop, en tellen niet mee — dezelfde regel als in finance-model.js.
 // - payment_status van kosten staat per conventie altijd op 'verwacht' en zegt
 //   hier dus niets; alleen de omzetstatus komt in beeld.
+// - Doorbelast is alleen wat ook echt gefactureerd of ontvangen is, dezelfde
+//   definitie als in finance-model.js. Toegezegde omzet ('verwacht') staat als
+//   omzetVerwacht apart en telt niet in de marge: anders zou de tab marge tonen
+//   op geld dat nog nergens gefactureerd is.
 
 import { isExpenseForecastTemplate } from '../finance-model.js';
 
 export const UITBESTEED_CATEGORY = 'Uitbesteding';
 
-// Zwaarste status die op de omzetregels van een project voorkomt.
-const STATUS_RANK = { ontvangen: 3, gefactureerd: 2, verwacht: 1 };
+// Zwaarste status die op de doorbelaste omzetregels van een project voorkomt.
+const STATUS_RANK = { ontvangen: 2, gefactureerd: 1 };
+// Wat als doorbelast telt; 'verwacht' is toegezegd en telt apart.
+const DOORBELAST = ['gefactureerd', 'ontvangen'];
 
 const num = (v) => Number(v || 0);
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -67,8 +73,12 @@ export function uitbestedingModel(db) {
   for (const [projectId, regels] of regelsPerProject) {
     const project = projectsById[projectId] || null;
     const customer = project ? (customersById[project.customer_id] || null) : null;
-    const omzetRegels = finance.filter((f) => f.type === 'income' && f.project_id === projectId);
+    const inkomsten = finance.filter((f) => f.type === 'income' && f.project_id === projectId);
+    const omzetRegels = inkomsten.filter((f) => DOORBELAST.includes(f.payment_status));
     const omzet = round2(omzetRegels.reduce((sum, f) => sum + num(f.amount), 0));
+    const omzetVerwacht = round2(inkomsten
+      .filter((f) => f.payment_status === 'verwacht')
+      .reduce((sum, f) => sum + num(f.amount), 0));
     const kosten = round2(regels.reduce((sum, e) => sum + kostenExBtw(e), 0));
     const marge = round2(omzet - kosten);
     rows.push({
@@ -78,6 +88,7 @@ export function uitbestedingModel(db) {
       leveranciers: [...new Set(regels.map((e) => e.vendor).filter(Boolean))],
       regels: regels.slice().sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))),
       omzet,
+      omzetVerwacht,
       kosten,
       marge,
       margePct: omzet ? marge / omzet : 0,
@@ -87,13 +98,14 @@ export function uitbestedingModel(db) {
   rows.sort((a, b) => b.kosten - a.kosten);
 
   const omzet = round2(rows.reduce((sum, r) => sum + r.omzet, 0));
+  const omzetVerwacht = round2(rows.reduce((sum, r) => sum + r.omzetVerwacht, 0));
   const kosten = round2(rows.reduce((sum, r) => sum + r.kosten, 0));
   const marge = round2(omzet - kosten);
 
   return {
     rows,
     ongekoppeld,
-    totals: { omzet, kosten, marge, margePct: omzet ? marge / omzet : 0 },
+    totals: { omzet, omzetVerwacht, kosten, marge, margePct: omzet ? marge / omzet : 0 },
   };
 }
 
@@ -110,7 +122,7 @@ export function renderUitbesteding(db, { escapeHtml } = {}) {
   const m = uitbestedingModel(db);
   const eur = (n) => fmtEuroCent.format(n || 0);
   const esc = (s) => escapeHtml(String(s ?? ''));
-  const datum = (d) => (d ? String(d).split('-').reverse().join('-') : '');
+  const datum = (d) => (d ? esc(String(d).split('-').reverse().join('-')) : '');
   const pct = (v) => `${(v * 100).toFixed(0)}%`;
   const neg = (n) => (n < 0 ? ' ub-neg' : '');
 
@@ -133,8 +145,13 @@ export function renderUitbesteding(db, { escapeHtml } = {}) {
     const posten = r.regels
       .map((e) => `${datum(e.date)} · ${esc(e.description || e.vendor || '—')}`)
       .join(' · ');
-    const status = r.omzetStatus ? ` · omzet ${esc(STATUS_LABEL[r.omzetStatus] || r.omzetStatus)}` : ' · nog niet gefactureerd';
-    return `<tr class="ub-detail"><td colspan="5"><span class="ub-sub">${posten}${status}</span></td></tr>`;
+    const status = r.omzetStatus
+      ? ` · omzet ${esc(STATUS_LABEL[r.omzetStatus] || r.omzetStatus)}`
+      : '';
+    const toegezegd = r.omzetVerwacht
+      ? ` · ${eur(r.omzetVerwacht)} toegezegd, nog niet gefactureerd — telt niet in de marge`
+      : (r.omzetStatus ? '' : ' · nog niets gefactureerd op dit project');
+    return `<tr class="ub-detail"><td colspan="5"><span class="ub-sub">${posten}${status}${toegezegd}</span></td></tr>`;
   };
 
   const rijen = m.rows.map((r) => `<tr class="ub-row">
@@ -182,7 +199,7 @@ export function renderUitbesteding(db, { escapeHtml } = {}) {
     <section class="card an-card">
       <p class="eyebrow">Over alle uitbestede opdrachten</p>
       <div class="an-marge-duo ub-tiles">
-        ${tegel('Doorbelast', m.totals.omzet, 'wat wij de klant rekenden')}
+        ${tegel('Doorbelast', m.totals.omzet, m.totals.omzetVerwacht ? `gefactureerd of ontvangen; ${fmtEuroCent.format(m.totals.omzetVerwacht)} nog toegezegd` : 'wat wij de klant rekenden')}
         ${tegel('Ingekocht', m.totals.kosten, 'wat wij de onderaannemer betaalden', ' an-marge-tile--soft')}
         ${tegel('Marge', m.totals.marge, 'wat wij overhielden')}
         ${tegel('Marge %', m.totals.omzet ? pct(m.totals.margePct) : '—', 'van de doorbelaste omzet', ' an-marge-tile--soft')}
@@ -191,7 +208,7 @@ export function renderUitbesteding(db, { escapeHtml } = {}) {
 
     <section class="card an-card">
       <p class="eyebrow">Per opdracht</p>
-      <p class="muted">Omzet is alles wat op het project gefactureerd of ontvangen is; inkoop is elke kostenregel in de categorie <code>${esc(UITBESTEED_CATEGORY)}</code> op dat project, ex btw. Een maandelijkse prognoseregel telt niet mee.</p>
+      <p class="muted">Doorbelast is wat op het project gefactureerd of ontvangen is; toegezegd werk dat nog niet gefactureerd is telt niet mee in de marge en staat onder de regel vermeld. Inkoop is elke kostenregel in de categorie <code>${esc(UITBESTEED_CATEGORY)}</code> op dat project, ex btw; een maandelijkse prognoseregel telt niet mee.</p>
       ${tabel}
     </section>
 

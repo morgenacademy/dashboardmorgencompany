@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { uitbestedingModel } from '../src/ui/uitbesteding.js';
+import { uitbestedingModel, renderUitbesteding } from '../src/ui/uitbesteding.js';
 
 const near = (actual, expected, msg) => assert.ok(Math.abs(actual - expected) < 0.005, `${msg}: ${actual} ≠ ${expected}`);
 
@@ -143,6 +143,57 @@ const near = (actual, expected, msg) => assert.ok(Math.abs(actual - expected) < 
   assert.deepEqual(m.rows, []);
   assert.deepEqual(m.ongekoppeld, []);
   assert.equal(m.totals.margePct, 0);
+}
+
+// --- Toegezegde omzet (verwacht) telt niet als doorbelast; hij staat apart.
+{
+  const m = uitbestedingModel({
+    customers: [], projects: [{ id: 'p', name: 'P' }],
+    finance: [
+      { id: 'i', type: 'income', project_id: 'p', amount: 600, date: '2026-09-01', payment_status: 'verwacht' },
+      { id: 'e', type: 'expense', project_id: 'p', amount: 544.50, vat_amount: 94.50, category: 'Uitbesteding', vendor: 'Novant', date: '2026-09-02' },
+    ],
+  });
+  near(m.rows[0].omzet, 0, 'toegezegd is niet doorbelast');
+  near(m.rows[0].omzetVerwacht, 600, 'toegezegd staat apart');
+  near(m.rows[0].marge, -450, 'marge alleen op doorbelaste omzet');
+  assert.equal(m.rows[0].omzetStatus, '', 'geen status zonder doorbelaste omzet');
+  near(m.totals.omzet, 0, 'totaal doorbelast');
+  near(m.totals.omzetVerwacht, 600, 'totaal toegezegd');
+}
+
+// --- Verwacht naast gefactureerd op hetzelfde project telt niet dubbel.
+{
+  const m = uitbestedingModel({
+    customers: [], projects: [{ id: 'p', name: 'P' }],
+    finance: [
+      { id: 'i1', type: 'income', project_id: 'p', amount: 600, date: '2026-09-01', payment_status: 'verwacht' },
+      { id: 'i2', type: 'income', project_id: 'p', amount: 600, date: '2026-10-01', payment_status: 'gefactureerd' },
+      { id: 'e', type: 'expense', project_id: 'p', amount: 450, category: 'Uitbesteding', vendor: 'Novant', date: '2026-10-02' },
+    ],
+  });
+  near(m.rows[0].omzet, 600, 'alleen de gefactureerde regel');
+  near(m.rows[0].marge, 150, 'geen dubbeltelling');
+  assert.equal(m.rows[0].omzetStatus, 'gefactureerd');
+}
+
+// --- Render: alles wat uit de data komt gaat door escapeHtml, ook de datum.
+{
+  const escapeHtml = (value = '') => String(value)
+    .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+  const boos = '<img src=x onerror=alert(1)>';
+  const html = renderUitbesteding({
+    customers: [{ id: 'c', name: boos }],
+    projects: [{ id: 'p', name: boos, customer_id: 'c' }],
+    finance: [
+      { id: 'i', type: 'income', project_id: 'p', amount: 600, date: '2026-10-01', payment_status: 'ontvangen' },
+      { id: 'e1', type: 'expense', project_id: 'p', amount: 450, category: 'Uitbesteding', vendor: boos, description: boos, date: boos },
+      { id: 'e2', type: 'expense', amount: 10, category: 'Uitbesteding', vendor: boos, description: boos, date: boos },
+    ],
+  }, { escapeHtml });
+  assert.ok(!html.includes(boos), 'geen ongeëscapete data in de HTML');
+  assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'), 'wel geëscapet aanwezig');
 }
 
 console.log('test-uitbesteding: alle checks groen');
