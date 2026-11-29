@@ -1131,3 +1131,18 @@ textarea { resize: vertical; min-height: 130px; }
 .afs-calc td:first-child { white-space: normal; }
 .afs-calc__total td { font-weight: 700; color: var(--text-primary); border-top: 1px solid var(--glass-border); }
 .afs-calc__total--next td { border-top: 0; }
+
+/* Uitbesteding: marge op doorbelast werk */
+.ub-tiles { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 900px) { .ub-tiles { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 520px) { .ub-tiles { grid-template-columns: 1fr; } }
+.ub-table td { white-space: normal; vertical-align: top; }
+.ub-table .ub-row td { padding-top: 12px; border-bottom: 0; }
+.ub-row strong { color: var(--text-primary); }
+.ub-row a strong { color: var(--white); }
+.ub-sub { font-size: .78rem; color: var(--text-muted); }
+.ub-detail td { padding-top: 2px; padding-bottom: 12px; }
+.ub-marge { color: var(--white); font-weight: 700; }
+.ub-marge .ub-pct { display: block; font-weight: 600; font-size: .74rem; color: var(--text-muted); }
+.ub-neg { color: var(--tone-danger); }
+.ub-total td { font-weight: 700; color: var(--text-primary); border-top: 1px solid var(--glass-border); padding-top: 12px; }

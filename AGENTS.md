@@ -21,9 +21,10 @@ node scripts/test-finance-model.mjs        # regressietest voor actuals versus p
 node scripts/test-label-model.mjs          # regressietest voor label/kanaal-afleiding (geen netwerk nodig)
 node scripts/test-analyse.mjs              # regressietest voor de Analyse-tab: model + gaps (geen netwerk nodig)
 node scripts/test-afsluiting.mjs           # regressietest voor de Afsluiting-tab: saldo Harmen/Karin (geen netwerk nodig)
+node scripts/test-uitbesteding.mjs         # regressietest voor de Uitbesteding-tab: marge op doorbelast werk (geen netwerk nodig)
 ```
 
-Let op: het `npm test`-commando uit de README bestaat **niet** (er is geen `test`-script). Gebruik de vijf gerichte regressietests hierboven. De README beschrijft bovendien een **verouderde** architectuur (LocalStorage, `src/domain/`, `seed.js`, `products`/`deliveries`/`reviews`) die niet meer bestaat — **vertrouw de code, niet de README.**
+Let op: het `npm test`-commando uit de README bestaat **niet** (er is geen `test`-script). Gebruik de zes gerichte regressietests hierboven. De README beschrijft bovendien een **verouderde** architectuur (LocalStorage, `src/domain/`, `seed.js`, `products`/`deliveries`/`reviews`) die niet meer bestaat — **vertrouw de code, niet de README.**
 
 **Een UI-wijziging verifiëren.** Voor de rekenmodellen zijn er regressietests, voor de twee pagina's niet. Wat hier werkt: `npm start`, dan headless Chromium (Playwright) tegen `http://localhost:4173`, `/api/*` stubben met een vast antwoord, en de tegels echt aanklikken. Zo controleer je volgorde, flyout-inhoud, hrefs en JS-fouten zonder Netlify of Supabase nodig te hebben.
 
@@ -51,7 +52,7 @@ Alles zit inline in dat ene bestand. Drie structuren sturen de tegelgrid aan:
 Haal alles wat in een attribuut belandt door `escapeHtml()`, ook `href`: de Teams-deeplink heeft een `&` in de querystring en belandt via `innerHTML` in de DOM.
 
 ### De SPA (`src/app.js`)
-Eén groot bestand. Hash-router (`#/`, `#/analyse`, `#/acquisitie`, `#/projecten`, `#/taken`, `#/finance`, `#/klanten`). Rendering is **template-literals**: `renderApp()` bouwt een HTML-string en zet die in `#app`, daarna `attachEvents()`. Geen framework, geen virtual DOM — na elke mutatie volledig herrenderen. `main.js` (8 regels) doet alleen bootstrap: `renderApp()` bij DOMContentLoaded + `loadAll()`.
+Eén groot bestand. Hash-router (`#/`, `#/analyse`, `#/acquisitie`, `#/projecten`, `#/taken`, `#/finance`, `#/uitbesteding`, `#/klanten`, `#/afsluiting`). Rendering is **template-literals**: `renderApp()` bouwt een HTML-string en zet die in `#app`, daarna `attachEvents()`. Geen framework, geen virtual DOM — na elke mutatie volledig herrenderen. `main.js` (8 regels) doet alleen bootstrap: `renderApp()` bij DOMContentLoaded + `loadAll()`.
 
 ### Datalaag (`src/data/store.js`)
 Praat met Supabase via **lokaal gevendorde** `lib/vendor/supabase-js.js` (bewust géén runtime-import van esm.sh — dat brak het dashboard). Stateless: geen login, geen localStorage. Vijf tabellen:
@@ -92,6 +93,18 @@ Tot er een Morgen BV is (gepland per 1-1-2027) factureert en betaalt Harmen name
 - **Ritten tellen niet.** Ritten uit het rittenformulier (`category='Kilometers'`, `amount` = kilometers) slaat de afsluiting over; reiskosten horen erin als euro-regel met `vendor='Reiskosten (km)'` (`category='Overig'`).
 - **Bedragen op de cent.** Deze tab formatteert met twee decimalen, de rest van het dashboard rondt af.
 - **Geen invoer op de tab, bewust.** Verrekeningen (`settlements`) en btw-bedragen (`vat_amount`) zet Claude op verzoek rechtstreeks in Supabase; de tab is alleen-lezen. De uitkomst staat als twee vaste regels (Harmen → Karin, Karin → Harmen), alleen de richting die moet gebeuren krijgt een bedrag.
+
+### Uitbesteding (`src/ui/uitbesteding.js`, route `#/uitbesteding`)
+Opdrachten die wij binnenhalen en door een ander laten uitvoeren: wat wij de klant rekenden, wat wij de onderaannemer betaalden, en wat er overblijft. Pure kern `uitbestedingModel(db)`, render `renderUitbesteding(db, {escapeHtml})`; `app.js` levert alleen nav-item en route. Dek rekenregels af in `scripts/test-uitbesteding.mjs`; bouw geen tweede uitbestedingslogica in `app.js`.
+
+- **Een uitbestede kost is een gewone `finance_entries`-regel**, met `category='Uitbesteding'`, de onderaannemer in `vendor` en het klantproject in `project_id`. Bewust geen aparte tabel: zo telt de kost ook gewoon mee in Finance, in de Afsluiting en in de marge op de projectrij. `Uitbesteding` is de zevende categorie naast `Software/SaaS`, `AI/API credits`, `Verzekering`, `Hardware`, `Juridisch` en `Overig`.
+- **Alles ex btw.** Omzet staat al ex btw; bij de inkoop gaat `vat_amount` van `amount` af. Ontbreekt `vat_amount`, dan telt de hele `amount` (verlegde btw bij een buitenlandse onderaannemer).
+- **Doorbelast is alleen `gefactureerd` + `ontvangen`**, dezelfde definitie als in `finance-model.js`. Toegezegde omzet (`verwacht`, bv. de regel die de sync voor `2. Geaccepteerd` schrijft) staat als `omzetVerwacht` apart en telt **niet** in de marge — anders zou de tab marge tonen op geld dat nog nergens gefactureerd is. De tegel en de detailregel benoemen het toegezegde bedrag wel.
+- **Prognose-templates tellen niet.** Een `manual` + `monthly`-regel is een run-rate, geen werkelijke inkoop — dezelfde regel als in `finance-model.js`, en de module importeert daar `isExpenseForecastTemplate` voor.
+- **Regels zonder `project_id`** staan apart als "nog koppelen" en tellen niet in de totalen: zonder project valt er geen marge op te rekenen.
+- **Twee marges op één project, bewust.** De projectrij op `#/projecten` én de kaart op het projectdetail tonen *marge na uren*: omzet − directe kosten (ex btw) − `estimated_hours × INTERNAL_HOURLY_RATE` (€ 100). De Uitbesteding-tab toont de **cash**-marge: doorbelast − inkoop, zonder eigen uren. Daarom heet het label "marge na uren" zodra er uren op het project staan. Die twee berekeningen staan op twee plekken in `app.js` (`projectRow()` en `renderProjectDetail()`) — wijzig je er één, wijzig ze allebei, anders lopen rij en detail uiteen.
+- **Bedragen op de cent**, net als de Afsluiting-tab: bij uitbesteed werk is de marge soms dun.
+- **Geen invoer op de tab, bewust.** Kostenregels zet Claude op verzoek rechtstreeks in Supabase; de tab is alleen-lezen.
 
 ### Funnel-vocabulaire (cross-cutting, zit in `app.js`)
 Ruwe `projects.pipeline_status` ≠ de buckets die de UI toont. `acquisitieBuckets(db)` vertaalt alles naar één gedeelde funnel: **Lead · Pending · Geaccepteerd · Gefactureerd · Betaald · Afgewezen**. Cruciaal:
@@ -159,7 +172,7 @@ Karins kant is nog niet compleet. Haar kosten staan er nu in als vaste **geschat
      12.10, 2.10, 'Software/SaaS', 'Hostnet', null, 'one_off', 'invoice', 'Karin', 'Karin', '✓ Factuur', 'verwacht');
    ```
    - `amount` is het betaalde bedrag; `vat_amount` is het Nederlandse btw-deel daarvan. Laat `vat_amount` leeg bij buitenlandse SaaS met verlegde btw ("reverse charge"). Staat er wel NL-btw op de bon (Anthropic voor particulieren, Hostnet, Microsoft), vul hem in.
-   - `category` uit de bestaande set: `Software/SaaS`, `AI/API credits`, `Verzekering`, `Hardware`, `Juridisch`, `Overig`.
+   - `category` uit de bestaande set: `Software/SaaS`, `AI/API credits`, `Verzekering`, `Hardware`, `Juridisch`, `Uitbesteding`, `Overig`.
    - Kosten staan altijd op `payment_status='verwacht'`. Dat is de bestaande conventie, niet aanpassen.
    - **Is een maand compleet, verwijder dan de schattingen van die maand:** `delete from finance_entries where id like 'fin_karin_actual_%_202603';`. Laat de `fin_karin_kost_*`-regels staan: dat zijn prognose-templates (`manual` + `monthly`) en die tellen niet mee in de afsluiting.
    - Bekend en al opgenomen: Wix € 132 (26-03-2025, `fin_exp_2025_wix_1169710647`). Bekend maar nog niet opgenomen: Lovable $ 12,50 op 13-12-2025 (Mastercard 7114, bon in `Crediteuren/2025 Q4 Harmen`, naam eindigt op "(Karin)").
