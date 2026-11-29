@@ -7,6 +7,7 @@ import {
 import { lineChart, barChart, dualLineChart, teamMonthlyChart } from './ui/charts.js';
 import { renderAnalyse } from './ui/analyse.js';
 import { renderAfsluiting } from './ui/afsluiting.js';
+import { renderUitbesteding } from './ui/uitbesteding.js';
 import {
   actualExpenseEntries,
   buildActualVendorRows,
@@ -840,7 +841,9 @@ function projectRow(p, customer, db, finMap) {
   const prioLabel = PRIORITIES.find((pr) => pr.value === p.priority)?.label || p.priority;
   const hours = Number(p.estimated_hours || 0);
   // Marge berekenen
-  const directExpense = db.finance.filter((f) => f.project_id === p.id && f.type === 'expense').reduce((s, f) => s + Number(f.amount), 0);
+  // Kosten staan inclusief btw in amount, met het NL-btw-deel in vat_amount; de
+  // omzet ernaast staat al ex btw. Dus de btw eraf, anders lijkt de marge te laag.
+  const directExpense = db.finance.filter((f) => f.project_id === p.id && f.type === 'expense').reduce((s, f) => s + Number(f.amount) - Number(f.vat_amount || 0), 0);
   const revenueForMargin = actual || forecast || Number(p.value_amount || 0);
   const margin = revenueForMargin - directExpense - hours * INTERNAL_HOURLY_RATE;
   const marginPct = revenueForMargin ? margin / revenueForMargin : 0;
@@ -857,7 +860,7 @@ function projectRow(p, customer, db, finMap) {
         ${actual ? `<strong>${fmtCurrency(actual)}</strong>` : ''}
         ${forecast ? `<span class="muted${actual ? ' project-row__forecast' : ''}">${fmtCurrency(forecast)}${actual ? ' fc' : ' forecast'}</span>` : ''}
         ${!actual && !forecast ? '<span class="muted">—</span>' : ''}
-        ${showMargin ? `<span class="muted" style="font-size:.72rem;">marge ${fmtCurrency(margin)}${revenueForMargin ? ` · ${fmtNumber(marginPct * 100, 0)}%` : ''}</span>` : ''}
+        ${showMargin ? `<span class="muted" style="font-size:.72rem;">marge${hours ? ' na uren' : ''} ${fmtCurrency(margin)}${revenueForMargin ? ` · ${fmtNumber(marginPct * 100, 0)}%` : ''}</span>` : ''}
       </span>
       <span class="project-row__action">
         ${actionHtml}
@@ -1723,6 +1726,7 @@ function renderNavigation(route) {
     ['/projecten', 'Projecten'],
     ['/taken', 'Taken'],
     ['/finance', 'Finance'],
+    ['/uitbesteding', 'Uitbesteding'],
     ['/klanten', 'Klanten'],
     ['/afsluiting', 'Afsluiting voor BV'],
   ];
@@ -1746,6 +1750,7 @@ function renderPage(db, route) {
     case '/taken':     return renderTaken(db);
     case '/finance':   return renderFinance(db);
     case '/klanten':   return renderKlanten(db);
+    case '/uitbesteding': return renderUitbesteding(db, { escapeHtml });
     case '/afsluiting': return renderAfsluiting(db, { escapeHtml, settlementsError: db.settlementsError });
     default:           return renderOverview(db);
   }

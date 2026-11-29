@@ -96,3 +96,105 @@ export function uitbestedingModel(db) {
     totals: { omzet, kosten, marge, margePct: omzet ? marge / omzet : 0 },
   };
 }
+
+// Op de cent: bij uitbesteed werk is de marge soms dun, dan is afronden hinderlijk.
+const fmtEuroCent = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const STATUS_LABEL = {
+  ontvangen: 'betaald door klant',
+  gefactureerd: 'gefactureerd, nog niet betaald',
+  verwacht: 'toegezegd, nog niet gefactureerd',
+};
+
+export function renderUitbesteding(db, { escapeHtml } = {}) {
+  const m = uitbestedingModel(db);
+  const eur = (n) => fmtEuroCent.format(n || 0);
+  const esc = (s) => escapeHtml(String(s ?? ''));
+  const datum = (d) => (d ? String(d).split('-').reverse().join('-') : '');
+  const pct = (v) => `${(v * 100).toFixed(0)}%`;
+  const neg = (n) => (n < 0 ? ' ub-neg' : '');
+
+  const tegel = (label, waarde, sub, extraClass = '') => `<div class="an-marge-tile${extraClass}">
+    <span class="an-marge-label">${esc(label)}</span>
+    <span class="an-marge-val${neg(typeof waarde === 'number' ? waarde : 0)}">${typeof waarde === 'number' ? eur(waarde) : esc(waarde)}</span>
+    <span class="an-marge-sub">${esc(sub)}</span>
+  </div>`;
+
+  const projectCel = (r) => {
+    const naam = r.project?.name || r.projectId;
+    const klant = r.customer?.name || (r.project ? '' : 'project onbekend');
+    const titel = r.project
+      ? `<a href="#/projecten/${esc(r.projectId)}"><strong>${esc(naam)}</strong></a>`
+      : `<strong>${esc(naam)}</strong>`;
+    return `${titel}${klant ? `<br /><span class="ub-sub">${esc(klant)}</span>` : ''}`;
+  };
+
+  const detailRegel = (r) => {
+    const posten = r.regels
+      .map((e) => `${datum(e.date)} · ${esc(e.description || e.vendor || '—')}`)
+      .join(' · ');
+    const status = r.omzetStatus ? ` · omzet ${esc(STATUS_LABEL[r.omzetStatus] || r.omzetStatus)}` : ' · nog niet gefactureerd';
+    return `<tr class="ub-detail"><td colspan="5"><span class="ub-sub">${posten}${status}</span></td></tr>`;
+  };
+
+  const rijen = m.rows.map((r) => `<tr class="ub-row">
+    <td>${projectCel(r)}</td>
+    <td>${esc(r.leveranciers.join(', ') || '—')}</td>
+    <td class="num">${eur(r.omzet)}</td>
+    <td class="num">${eur(r.kosten)}</td>
+    <td class="num ub-marge${neg(r.marge)}">${eur(r.marge)}<span class="ub-pct">${r.omzet ? pct(r.margePct) : '—'}</span></td>
+  </tr>${detailRegel(r)}`).join('');
+
+  const tabel = m.rows.length
+    ? `<table class="an-table ub-table">
+        <thead><tr>
+          <th>Opdracht</th><th>Uitbesteed aan</th>
+          <th class="num">Wij rekenden</th><th class="num">Wij betaalden</th><th class="num">Marge</th>
+        </tr></thead>
+        <tbody>${rijen}</tbody>
+        <tfoot><tr class="ub-total">
+          <td>Totaal</td><td>${m.rows.length} opdracht${m.rows.length === 1 ? '' : 'en'}</td>
+          <td class="num">${eur(m.totals.omzet)}</td>
+          <td class="num">${eur(m.totals.kosten)}</td>
+          <td class="num ub-marge${neg(m.totals.marge)}">${eur(m.totals.marge)}<span class="ub-pct">${m.totals.omzet ? pct(m.totals.margePct) : '—'}</span></td>
+        </tr></tfoot>
+      </table>`
+    : `<p class="muted">Nog niets uitbesteed. Een opdracht komt hier te staan zodra er een kostenregel in Supabase staat met <code>category = '${esc(UITBESTEED_CATEGORY)}'</code>, de onderaannemer in <code>vendor</code> en het klantproject in <code>project_id</code>.</p>`;
+
+  const ongekoppeldBlok = m.ongekoppeld.length
+    ? `<section class="card an-card">
+        <p class="eyebrow">Nog koppelen</p>
+        <p class="afs-warn">${m.ongekoppeld.length} uitbestedingsregel${m.ongekoppeld.length === 1 ? '' : 's'} zonder project. Zonder <code>project_id</code> valt er geen marge op te rekenen; deze tellen niet mee in de totalen hierboven.</p>
+        <table class="an-table"><thead><tr><th>Datum</th><th>Leverancier</th><th>Omschrijving</th><th class="num">Betaald ex btw</th></tr></thead>
+        <tbody>${m.ongekoppeld.map((e) => `<tr>
+          <td>${datum(e.date)}</td><td>${esc(e.vendor || '—')}</td><td>${esc(e.description || '')}</td>
+          <td class="num">${eur(Number(e.amount || 0) - Number(e.vat_amount || 0))}</td>
+        </tr>`).join('')}</tbody></table>
+      </section>`
+    : '';
+
+  return `<div class="page an-page ub-page">
+    <header class="page-head">
+      <h1>Uitbesteding</h1>
+      <p>Opdrachten die wij hebben binnengehaald en door een ander laten uitvoeren. Wat wij de klant rekenden tegen wat wij de onderaannemer betaalden. Alle bedragen ex btw.</p>
+    </header>
+
+    <section class="card an-card">
+      <p class="eyebrow">Over alle uitbestede opdrachten</p>
+      <div class="an-marge-duo ub-tiles">
+        ${tegel('Doorbelast', m.totals.omzet, 'wat wij de klant rekenden')}
+        ${tegel('Ingekocht', m.totals.kosten, 'wat wij de onderaannemer betaalden', ' an-marge-tile--soft')}
+        ${tegel('Marge', m.totals.marge, 'wat wij overhielden')}
+        ${tegel('Marge %', m.totals.omzet ? pct(m.totals.margePct) : '—', 'van de doorbelaste omzet', ' an-marge-tile--soft')}
+      </div>
+    </section>
+
+    <section class="card an-card">
+      <p class="eyebrow">Per opdracht</p>
+      <p class="muted">Omzet is alles wat op het project gefactureerd of ontvangen is; inkoop is elke kostenregel in de categorie <code>${esc(UITBESTEED_CATEGORY)}</code> op dat project, ex btw. Een maandelijkse prognoseregel telt niet mee.</p>
+      ${tabel}
+    </section>
+
+    ${ongekoppeldBlok}
+  </div>`;
+}
