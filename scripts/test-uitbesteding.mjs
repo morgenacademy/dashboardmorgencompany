@@ -1,0 +1,148 @@
+import assert from 'node:assert/strict';
+import { uitbestedingModel } from '../src/ui/uitbesteding.js';
+
+const near = (actual, expected, msg) => assert.ok(Math.abs(actual - expected) < 0.005, `${msg}: ${actual} ≠ ${expected}`);
+
+// --- Het echte geval: Tilburg € 600 ex btw binnen, Novant € 544,50 incl btw eruit.
+{
+  const db = {
+    customers: [{ id: 'cus_gem_tilburg', name: 'Gemeente Tilburg' }],
+    projects: [{ id: 'prj_t', name: 'Design thinking workshop', customer_id: 'cus_gem_tilburg' }],
+    finance: [
+      { id: 'i1', type: 'income', project_id: 'prj_t', amount: 600, date: '2026-11-03', payment_status: 'ontvangen' },
+      { id: 'e1', type: 'expense', project_id: 'prj_t', amount: 544.50, vat_amount: 94.50, category: 'Uitbesteding', vendor: 'Novant', date: '2026-11-28', source: 'invoice', recurring: 'one_off', payment_status: 'verwacht' },
+    ],
+  };
+  const m = uitbestedingModel(db);
+  assert.equal(m.rows.length, 1);
+  const r = m.rows[0];
+  near(r.omzet, 600, 'omzet ex btw');
+  near(r.kosten, 450, 'kosten ex btw');
+  near(r.marge, 150, 'marge');
+  near(r.margePct, 0.25, 'marge%');
+  assert.deepEqual(r.leveranciers, ['Novant']);
+  assert.equal(r.customer.name, 'Gemeente Tilburg');
+  assert.equal(r.omzetStatus, 'ontvangen');
+  near(m.totals.marge, 150, 'totaal marge');
+  near(m.totals.margePct, 0.25, 'totaal marge%');
+}
+
+// --- Alleen de categorie Uitbesteding telt; SaaS op hetzelfde project niet.
+{
+  const m = uitbestedingModel({
+    customers: [], projects: [{ id: 'p', name: 'P' }],
+    finance: [
+      { id: 'i', type: 'income', project_id: 'p', amount: 1000, date: '2026-01-01', payment_status: 'ontvangen' },
+      { id: 'saas', type: 'expense', project_id: 'p', amount: 42, category: 'Software/SaaS', vendor: 'Airtable', date: '2026-01-02' },
+      { id: 'sub', type: 'expense', project_id: 'p', amount: 121, vat_amount: 21, category: 'Uitbesteding', vendor: 'Erik', date: '2026-01-03' },
+    ],
+  });
+  near(m.rows[0].kosten, 100, 'alleen de uitbestedingsregel, ex btw');
+  near(m.rows[0].marge, 900, 'SaaS telt niet mee in deze marge');
+}
+
+// --- Omzet nul → geen Infinity of NaN.
+{
+  const m = uitbestedingModel({
+    customers: [], projects: [{ id: 'p', name: 'P' }],
+    finance: [{ id: 'e', type: 'expense', project_id: 'p', amount: 300, category: 'Uitbesteding', vendor: 'X', date: '2026-02-01' }],
+  });
+  near(m.rows[0].omzet, 0, 'nog niets gefactureerd');
+  near(m.rows[0].marge, -300, 'marge is de kost');
+  assert.equal(m.rows[0].margePct, 0, 'geen deling door nul');
+  assert.equal(m.rows[0].omzetStatus, '', 'geen omzetstatus zonder omzet');
+  assert.equal(Number.isFinite(m.totals.margePct), true, 'totaal marge% blijft eindig');
+}
+
+// --- Negatieve marge komt als negatief getal door.
+{
+  const m = uitbestedingModel({
+    customers: [], projects: [{ id: 'p', name: 'P' }],
+    finance: [
+      { id: 'i', type: 'income', project_id: 'p', amount: 400, date: '2026-03-01', payment_status: 'gefactureerd' },
+      { id: 'e', type: 'expense', project_id: 'p', amount: 500, category: 'Uitbesteding', vendor: 'X', date: '2026-03-02' },
+    ],
+  });
+  near(m.rows[0].marge, -100, 'verlies blijft staan');
+  near(m.rows[0].margePct, -0.25, 'negatief percentage');
+  assert.equal(m.rows[0].omzetStatus, 'gefactureerd');
+}
+
+// --- Geen vat_amount → amount telt volledig (verlegde btw).
+{
+  const m = uitbestedingModel({
+    customers: [], projects: [{ id: 'p', name: 'P' }],
+    finance: [
+      { id: 'i', type: 'income', project_id: 'p', amount: 1000, date: '2026-04-01', payment_status: 'ontvangen' },
+      { id: 'e1', type: 'expense', project_id: 'p', amount: 200, category: 'Uitbesteding', vendor: 'Buitenland', date: '2026-04-02' },
+      { id: 'e2', type: 'expense', project_id: 'p', amount: 100, vat_amount: null, category: 'Uitbesteding', vendor: 'Buitenland', date: '2026-04-03' },
+    ],
+  });
+  near(m.rows[0].kosten, 300, 'beide regels volledig');
+  assert.deepEqual(m.rows[0].leveranciers, ['Buitenland'], 'leverancier staat er één keer in');
+}
+
+// --- Prognose-template telt niet als werkelijke inkoop.
+{
+  const m = uitbestedingModel({
+    customers: [], projects: [{ id: 'p', name: 'P' }],
+    finance: [
+      { id: 'i', type: 'income', project_id: 'p', amount: 1000, date: '2026-05-01', payment_status: 'ontvangen' },
+      { id: 'tpl', type: 'expense', project_id: 'p', amount: 250, category: 'Uitbesteding', vendor: 'Retainer', date: '2026-05-01', source: 'manual', recurring: 'monthly' },
+      { id: 'echt', type: 'expense', project_id: 'p', amount: 121, vat_amount: 21, category: 'Uitbesteding', vendor: 'Erik', date: '2026-05-02', source: 'invoice', recurring: 'one_off' },
+    ],
+  });
+  near(m.rows[0].kosten, 100, 'alleen de werkelijke inkoop');
+  assert.deepEqual(m.rows[0].leveranciers, ['Erik']);
+}
+
+// --- Onbekend project crasht niet.
+{
+  const m = uitbestedingModel({
+    customers: [], projects: [],
+    finance: [{ id: 'e', type: 'expense', project_id: 'weg', amount: 50, category: 'Uitbesteding', vendor: 'X', date: '2026-06-01' }],
+  });
+  assert.equal(m.rows.length, 1);
+  assert.equal(m.rows[0].project, null);
+  assert.equal(m.rows[0].customer, null);
+  assert.equal(m.ongekoppeld.length, 0, 'onbekend project is niet hetzelfde als geen project');
+}
+
+// --- Regels zonder project_id staan apart, niet in de marge.
+{
+  const m = uitbestedingModel({
+    customers: [], projects: [],
+    finance: [{ id: 'e', type: 'expense', amount: 75, category: 'Uitbesteding', vendor: 'X', date: '2026-07-01' }],
+  });
+  assert.equal(m.rows.length, 0);
+  assert.equal(m.ongekoppeld.length, 1);
+  near(m.totals.kosten, 0, 'ongekoppeld telt niet in de totalen');
+}
+
+// --- Meerdere projecten: hoogste kosten eerst, totalen kloppen.
+{
+  const m = uitbestedingModel({
+    customers: [], projects: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }],
+    finance: [
+      { id: 'ia', type: 'income', project_id: 'a', amount: 300, date: '2026-08-01', payment_status: 'ontvangen' },
+      { id: 'ea', type: 'expense', project_id: 'a', amount: 100, category: 'Uitbesteding', vendor: 'X', date: '2026-08-02' },
+      { id: 'ib', type: 'income', project_id: 'b', amount: 900, date: '2026-08-03', payment_status: 'ontvangen' },
+      { id: 'eb', type: 'expense', project_id: 'b', amount: 500, category: 'Uitbesteding', vendor: 'Y', date: '2026-08-04' },
+    ],
+  });
+  assert.deepEqual(m.rows.map((r) => r.projectId), ['b', 'a']);
+  near(m.totals.omzet, 1200, 'totale omzet');
+  near(m.totals.kosten, 600, 'totale kosten');
+  near(m.totals.marge, 600, 'totale marge');
+  near(m.totals.margePct, 0.5, 'totaal marge%');
+}
+
+// --- Lege database.
+{
+  const m = uitbestedingModel({ customers: [], projects: [], finance: [] });
+  assert.deepEqual(m.rows, []);
+  assert.deepEqual(m.ongekoppeld, []);
+  assert.equal(m.totals.margePct, 0);
+}
+
+console.log('test-uitbesteding: alle checks groen');
