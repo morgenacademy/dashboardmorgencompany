@@ -196,4 +196,82 @@ const near = (actual, expected, msg) => assert.ok(Math.abs(actual - expected) < 
   assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'), 'wel geëscapet aanwezig');
 }
 
+// --- Negatieve omzet (creditnota) geeft geen positief percentage.
+{
+  const m = uitbestedingModel({
+    customers: [], projects: [{ id: 'p', name: 'P' }],
+    finance: [
+      { id: 'i', type: 'income', project_id: 'p', amount: -100, date: '2026-11-01', payment_status: 'ontvangen' },
+      { id: 'e', type: 'expense', project_id: 'p', amount: 100, category: 'Uitbesteding', vendor: 'X', date: '2026-11-02' },
+    ],
+  });
+  near(m.rows[0].marge, -200, 'marge is omzet min kosten');
+  assert.equal(m.rows[0].margePct, 0, 'geen percentage op een negatieve omzet');
+  assert.equal(m.totals.margePct, 0, 'ook niet in de totalen');
+}
+
+// --- Een dunne marge verdwijnt niet in de afronding.
+{
+  const html = renderUitbesteding({
+    customers: [], projects: [{ id: 'p', name: 'P' }],
+    finance: [
+      { id: 'i', type: 'income', project_id: 'p', amount: 1000, date: '2026-11-01', payment_status: 'ontvangen' },
+      { id: 'e', type: 'expense', project_id: 'p', amount: 996, category: 'Uitbesteding', vendor: 'X', date: '2026-11-02' },
+    ],
+  }, { escapeHtml: (v = '') => String(v) });
+  assert.ok(html.includes('0,4%'), 'marge van 0,4% toont als 0,4%, niet als 0%');
+  assert.ok(!/>0%</.test(html), 'geen kale 0% bij een marge die er wel is');
+}
+
+// --- Een marge die nog onder een tiende procent zit, liegt niet "0%".
+{
+  const html = renderUitbesteding({
+    customers: [], projects: [{ id: 'p', name: 'P' }],
+    finance: [
+      { id: 'i', type: 'income', project_id: 'p', amount: 10000, date: '2026-11-01', payment_status: 'ontvangen' },
+      { id: 'e', type: 'expense', project_id: 'p', amount: 9999, category: 'Uitbesteding', vendor: 'X', date: '2026-11-02' },
+    ],
+  }, { escapeHtml: (v = '') => String(v) });
+  assert.ok(html.includes('0,01%'), 'een honderdste procent toont als 0,01%');
+}
+
+// --- Een rond percentage blijft rond.
+{
+  const html = renderUitbesteding({
+    customers: [], projects: [{ id: 'p', name: 'P' }],
+    finance: [
+      { id: 'i', type: 'income', project_id: 'p', amount: 600, date: '2026-11-01', payment_status: 'ontvangen' },
+      { id: 'e', type: 'expense', project_id: 'p', amount: 450, category: 'Uitbesteding', vendor: 'X', date: '2026-11-02' },
+    ],
+  }, { escapeHtml: (v = '') => String(v) });
+  assert.ok(html.includes('25%'), '25% blijft 25%, geen 25,0%');
+  assert.ok(!html.includes('25,0%'), 'geen overbodige decimaal');
+}
+
+// --- Bij verlies kleurt ook de tegel "Marge %" rood.
+{
+  const html = renderUitbesteding({
+    customers: [], projects: [{ id: 'p', name: 'P' }],
+    finance: [
+      { id: 'i', type: 'income', project_id: 'p', amount: 400, date: '2026-11-01', payment_status: 'ontvangen' },
+      { id: 'e', type: 'expense', project_id: 'p', amount: 500, category: 'Uitbesteding', vendor: 'X', date: '2026-11-02' },
+    ],
+  }, { escapeHtml: (v = '') => String(v) });
+  const pctTegel = html.slice(html.indexOf('Marge %'));
+  assert.ok(pctTegel.includes('ub-neg'), 'de percentage-tegel krijgt dezelfde rode kleur als de marge-tegel');
+}
+
+// --- Bij een negatieve omzet staat er een streepje, geen "0%".
+{
+  const html = renderUitbesteding({
+    customers: [], projects: [{ id: 'p', name: 'P' }],
+    finance: [
+      { id: 'i', type: 'income', project_id: 'p', amount: -100, date: '2026-11-01', payment_status: 'ontvangen' },
+      { id: 'e', type: 'expense', project_id: 'p', amount: 100, category: 'Uitbesteding', vendor: 'X', date: '2026-11-02' },
+    ],
+  }, { escapeHtml: (v = '') => String(v) });
+  assert.ok(!html.includes('>0%<'), 'geen 0% bij een negatieve omzet');
+  assert.ok(html.includes('>—<'), 'wel een streepje');
+}
+
 console.log('test-uitbesteding: alle checks groen');

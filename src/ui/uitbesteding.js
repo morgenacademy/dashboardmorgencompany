@@ -91,7 +91,7 @@ export function uitbestedingModel(db) {
       omzetVerwacht,
       kosten,
       marge,
-      margePct: omzet ? marge / omzet : 0,
+      margePct: omzet > 0 ? marge / omzet : 0,
       omzetStatus: zwaarsteStatus(omzetRegels),
     });
   }
@@ -105,12 +105,16 @@ export function uitbestedingModel(db) {
   return {
     rows,
     ongekoppeld,
-    totals: { omzet, omzetVerwacht, kosten, marge, margePct: omzet ? marge / omzet : 0 },
+    totals: { omzet, omzetVerwacht, kosten, marge, margePct: omzet > 0 ? marge / omzet : 0 },
   };
 }
 
 // Op de cent: bij uitbesteed werk is de marge soms dun, dan is afronden hinderlijk.
 const fmtEuroCent = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// Marges op uitbesteed werk zijn soms dun. Hele procenten maken van 0,4% een '0%'
+// en van een klein verlies een '-0%', dus tot twee decimalen — maar zonder
+// overbodige nullen, zodat 25% gewoon 25% blijft.
+const fmtPct = new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 2 });
 
 const STATUS_LABEL = {
   ontvangen: 'betaald door klant',
@@ -123,12 +127,14 @@ export function renderUitbesteding(db, { escapeHtml } = {}) {
   const eur = (n) => fmtEuroCent.format(n || 0);
   const esc = (s) => escapeHtml(String(s ?? ''));
   const datum = (d) => (d ? esc(String(d).split('-').reverse().join('-')) : '');
-  const pct = (v) => `${(v * 100).toFixed(0)}%`;
+  const pct = (v) => `${fmtPct.format(v * 100)}%`;
   const neg = (n) => (n < 0 ? ' ub-neg' : '');
 
-  const tegel = (label, waarde, sub, extraClass = '') => `<div class="an-marge-tile${extraClass}">
+  // `tint` is het getal dat de kleur bepaalt; een tegel die een percentage als
+  // tekst toont kan zo toch meekleuren met de marge waar het percentage bij hoort.
+  const tegel = (label, waarde, sub, extraClass = '', tint = null) => `<div class="an-marge-tile${extraClass}">
     <span class="an-marge-label">${esc(label)}</span>
-    <span class="an-marge-val${neg(typeof waarde === 'number' ? waarde : 0)}">${typeof waarde === 'number' ? eur(waarde) : esc(waarde)}</span>
+    <span class="an-marge-val${neg(tint === null ? (typeof waarde === 'number' ? waarde : 0) : tint)}">${typeof waarde === 'number' ? eur(waarde) : esc(waarde)}</span>
     <span class="an-marge-sub">${esc(sub)}</span>
   </div>`;
 
@@ -159,7 +165,7 @@ export function renderUitbesteding(db, { escapeHtml } = {}) {
     <td>${esc(r.leveranciers.join(', ') || '—')}</td>
     <td class="num">${eur(r.omzet)}</td>
     <td class="num">${eur(r.kosten)}</td>
-    <td class="num ub-marge${neg(r.marge)}">${eur(r.marge)}<span class="ub-pct">${r.omzet ? pct(r.margePct) : '—'}</span></td>
+    <td class="num ub-marge${neg(r.marge)}">${eur(r.marge)}<span class="ub-pct">${r.omzet > 0 ? pct(r.margePct) : '—'}</span></td>
   </tr>${detailRegel(r)}`).join('');
 
   const tabel = m.rows.length
@@ -173,7 +179,7 @@ export function renderUitbesteding(db, { escapeHtml } = {}) {
           <td>Totaal</td><td>${m.rows.length} opdracht${m.rows.length === 1 ? '' : 'en'}</td>
           <td class="num">${eur(m.totals.omzet)}</td>
           <td class="num">${eur(m.totals.kosten)}</td>
-          <td class="num ub-marge${neg(m.totals.marge)}">${eur(m.totals.marge)}<span class="ub-pct">${m.totals.omzet ? pct(m.totals.margePct) : '—'}</span></td>
+          <td class="num ub-marge${neg(m.totals.marge)}">${eur(m.totals.marge)}<span class="ub-pct">${m.totals.omzet > 0 ? pct(m.totals.margePct) : '—'}</span></td>
         </tr></tfoot>
       </table>`
     : `<p class="muted">Nog niets uitbesteed. Een opdracht komt hier te staan zodra er een kostenregel in Supabase staat met <code>category = '${esc(UITBESTEED_CATEGORY)}'</code>, de onderaannemer in <code>vendor</code> en het klantproject in <code>project_id</code>.</p>`;
@@ -202,7 +208,7 @@ export function renderUitbesteding(db, { escapeHtml } = {}) {
         ${tegel('Doorbelast', m.totals.omzet, m.totals.omzetVerwacht ? `gefactureerd of ontvangen; ${fmtEuroCent.format(m.totals.omzetVerwacht)} nog toegezegd` : 'wat wij de klant rekenden')}
         ${tegel('Ingekocht', m.totals.kosten, 'wat wij de onderaannemer betaalden', ' an-marge-tile--soft')}
         ${tegel('Marge', m.totals.marge, 'wat wij overhielden')}
-        ${tegel('Marge %', m.totals.omzet ? pct(m.totals.margePct) : '—', 'van de doorbelaste omzet', ' an-marge-tile--soft')}
+        ${tegel('Marge %', m.totals.omzet > 0 ? pct(m.totals.margePct) : '—', 'van de doorbelaste omzet', ' an-marge-tile--soft', m.totals.marge)}
       </div>
     </section>
 
