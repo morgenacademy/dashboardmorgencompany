@@ -103,7 +103,7 @@ Opdrachten die wij binnenhalen en door een ander laten uitvoeren: wat wij de kla
 - **Prognose-templates tellen niet.** Een `manual` + `monthly`-regel is een run-rate, geen werkelijke inkoop — dezelfde regel als in `finance-model.js`, en de module importeert daar `isExpenseForecastTemplate` voor.
 - **Regels zonder `project_id`** staan apart als "nog koppelen" en tellen niet in de totalen: zonder project valt er geen marge op te rekenen.
 - **Twee marges op één project, bewust.** De projectrij op `#/projecten` én de kaart op het projectdetail tonen *marge na uren*: omzet − directe kosten (ex btw) − `estimated_hours × INTERNAL_HOURLY_RATE` (€ 100). De Uitbesteding-tab toont de **cash**-marge: doorbelast − inkoop, zonder eigen uren. Daarom heet het label "marge na uren" zodra er uren op het project staan. Die twee berekeningen staan op twee plekken in `app.js` (`projectRow()` en `renderProjectDetail()`) — wijzig je er één, wijzig ze allebei, anders lopen rij en detail uiteen.
-- **Bedragen op de cent**, net als de Afsluiting-tab: bij uitbesteed werk is de marge soms dun.
+- **Bedragen op de cent**, net als de Afsluiting-tab: bij uitbesteed werk is de marge soms dun. Percentages om dezelfde reden tot twee decimalen, zonder overbodige nullen (25% blijft 25%, 0,4% wordt geen 0%). Bij een omzet van nul of lager staat er een streepje in plaats van een percentage — `margePct` is daar 0, niet `Infinity` of een positief getal op een creditnota.
 - **Geen invoer op de tab, bewust.** Kostenregels zet Claude op verzoek rechtstreeks in Supabase; de tab is alleen-lezen.
 
 ### Funnel-vocabulaire (cross-cutting, zit in `app.js`)
