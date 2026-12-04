@@ -124,6 +124,9 @@ iCalendar-feed met de deadlines (hele-dag-items, "vrij") en afspraken (`meeting_
 ### Teams-weekoverzicht (`lib/weekoverzicht.mjs`, gepland)
 Elke maandag 07:00 UTC post `netlify/functions/weekoverzicht.mjs` (Netlify scheduled function) een Adaptive Card in Teams: per persoon (Harmen, Karin) wat te laat is en wat de komende 7 dagen moet, het aantal open taken, en de omzet van het lopende jaar (gefactureerd + ontvangen, plus toegezegd) tegen `OMZETDOEL`. Versturen gaat naar een Teams-workflow ("Post to a channel when a webhook request is received") waarvan de URL als geheime env-var `TEAMS_WEBHOOK_URL` in Netlify staat; zonder die var doet de functie niets. Handmatig: `node scripts/weekoverzicht.mjs --dry` (toont, leest Supabase) of `--send`. Rekenregels in `weekoverzichtModel()`, getest in `scripts/test-weekoverzicht.mjs`.
 
+### Skill `morgen-todo` (`skills/morgen-todo/`)
+Claude-skill voor Harmen en Karin: stelt in gesprekken voor todo's op de lijst te zetten of af te vinken (pas na een ja). `scripts/todo.py` (alleen stdlib) leest en schrijft `tasks` via de Supabase REST-API met de anon-sleutel; vangnet is de Supabase-connector of een `@Morgen`-regel voor Teams. Wijzig je velden of regels van taken, werk dan ook deze skill bij en upload de zip opnieuw in de Claude-organisatie.
+
 ### Taken-filters (`#/taken`)
 Wie, klant of project (of "Intern" voor actiepunten), en maand van de deadline. `takenFilterOk()` en `renderTakenFilter()` in `app.js`; het filter leeft alleen in `appState.takenFilter` en past zich toe bij elke wijziging.
 
