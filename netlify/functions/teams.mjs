@@ -1,6 +1,6 @@
 import { handleTeams } from '../../lib/teamsbot.mjs';
 
-// Uitgaande Teams-webhook (@Morgen in het kanaal). Beveiligd met de HMAC-
+// Uitgaande Teams-webhook (@Todo in het kanaal). Beveiligd met de HMAC-
 // handtekening van Teams, niet met de wachtwoord-gate. Zie lib/teamsbot.mjs.
 export const handler = async (event) => {
   if (event.httpMethod !== 'POST') return { statusCode: 405, body: 'Alleen POST' };
