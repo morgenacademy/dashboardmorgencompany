@@ -109,6 +109,8 @@ Opdrachten die wij binnenhalen en door een ander laten uitvoeren: wat wij de kla
 ### Doelen 2027 (`src/ui/doelen.js`, route `#/doelen`)
 Statische spiegel van het Claude Doc "Portefeuilles 2027" (strategiedag 4-12-2026): portefeuilles met eigenaar, KPI's per kwartaal en de doorrekening van omzet en capaciteit. Geen Supabase en geen rekenlogica; alleen de totalen worden opgeteld. Het doc is leidend: pas eerst het doc aan en neem de wijziging dan over in de arrays bovenaan `doelen.js`.
 
+- **Actiepunten bovenaan zijn wel live data**: gewone `tasks`-rijen zonder `project_id` (sinds 4-12-2026 nullable, `docs/sql/2026-12-04-tasks-intern-actiepunten.sql`), met de portefeuille in `tasks.portfolio`. Ze staan ook op de Taken-tab als "Intern · <portefeuille>". Afvinken, toevoegen en bewerken gaat via de bestaande taakdialoog; die toont bij een interne taak een portefeuillekeuze. Een taak met project krijgt `portfolio = null`.
+
 ### Funnel-vocabulaire (cross-cutting, zit in `app.js`)
 Ruwe `projects.pipeline_status` ≠ de buckets die de UI toont. `acquisitieBuckets(db)` vertaalt alles naar één gedeelde funnel: **Lead · Pending · Geaccepteerd · Gefactureerd · Betaald · Afgewezen**. Cruciaal:
 - **Gefactureerd** en **Betaald** komen NIET uit `pipeline_status` maar uit `finance_entries` (payment_status `gefactureerd`/`ontvangen`), **jaargescoped**. Zo matchen het `#/acquisitie`-bord, de Overview-tegels en de Finance-pagina exact.

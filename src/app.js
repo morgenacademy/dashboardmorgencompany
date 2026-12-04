@@ -8,7 +8,7 @@ import { lineChart, barChart, dualLineChart, teamMonthlyChart } from './ui/chart
 import { renderAnalyse } from './ui/analyse.js';
 import { renderAfsluiting } from './ui/afsluiting.js';
 import { renderUitbesteding } from './ui/uitbesteding.js';
-import { renderDoelen } from './ui/doelen.js';
+import { renderDoelen, PORTEFEUILLES } from './ui/doelen.js';
 import {
   actualExpenseEntries,
   buildActualVendorRows,
@@ -1228,13 +1228,19 @@ function renderTaken(db) {
   const week = open.filter((t) => { const d = relDays(t.due_date); return d !== null && d > 0 && d <= 7; }).sort((a, b) => (a.due_date || '').localeCompare(b.due_date || ''));
   const later = open.filter((t) => { const d = relDays(t.due_date); return d === null || d > 7; });
 
-  const taskRowOpen = (t, tone) => {
+  // Een taak zonder project is een intern actiepunt (Doelen 2027).
+  const projectCell = (t) => {
+    if (!t.project_id) return `<a href="#/doelen"><span class="muted">Intern</span>${t.portfolio ? ` · ${escapeHtml(t.portfolio)}` : ''}</a>`;
     const proj = projectsById[t.project_id];
     const cust = proj ? customersById[proj.customer_id] : null;
+    return `<a href="#/projecten/${escapeHtml(t.project_id)}"><span class="muted">${escapeHtml(cust?.name || '')}</span> · ${escapeHtml(proj?.name || '')}</a>`;
+  };
+
+  const taskRowOpen = (t, tone) => {
     return [
       `<input type="checkbox" data-action="toggle-task" data-task-id="${escapeHtml(t.id)}" />`,
       `<strong>${escapeHtml(t.title)}</strong>`,
-      `<a href="#/projecten/${escapeHtml(t.project_id)}"><span class="muted">${escapeHtml(cust?.name || '')}</span> · ${escapeHtml(proj?.name || '')}</a>`,
+      projectCell(t),
       t.due_date ? badge(dueLabel(t.due_date), tone) : '<span class="muted">—</span>',
       badge(PRIORITIES.find((p) => p.value === t.priority)?.label || t.priority, t.priority === 'high' ? 'danger' : t.priority === 'medium' ? 'warning' : 'info'),
     ];
@@ -1255,12 +1261,10 @@ function renderTaken(db) {
       ${table(
         ['','Taak','Project','Klaar op'],
         done.map((t) => {
-          const proj = projectsById[t.project_id];
-          const cust = proj ? customersById[proj.customer_id] : null;
           return [
             `<input type="checkbox" data-action="toggle-task" data-task-id="${escapeHtml(t.id)}" checked />`,
             `<span style="text-decoration:line-through;color:var(--text-muted);">${escapeHtml(t.title)}</span>`,
-            `<a href="#/projecten/${escapeHtml(t.project_id)}"><span class="muted">${escapeHtml(cust?.name || '')}</span> · ${escapeHtml(proj?.name || '')}</a>`,
+            projectCell(t),
             t.completed_at ? `<span class="muted">${fmtDate(t.completed_at)}</span>` : '<span class="muted">—</span>',
           ];
         }),
@@ -1755,7 +1759,7 @@ function renderPage(db, route) {
     case '/finance':   return renderFinance(db);
     case '/klanten':   return renderKlanten(db);
     case '/uitbesteding': return renderUitbesteding(db, { escapeHtml });
-    case '/doelen':    return renderDoelen({ escapeHtml });
+    case '/doelen':    return renderDoelen(db, { escapeHtml, fmtDate, dueLabel });
     case '/afsluiting': return renderAfsluiting(db, { escapeHtml, settlementsError: db.settlementsError });
     default:           return renderOverview(db);
   }
@@ -2055,6 +2059,23 @@ function attachEvents() {
     });
   });
 
+  // Doelen 2027: intern actiepunt, zonder klantproject.
+  document.querySelector('[data-action="add-actiepunt"]')?.addEventListener('click', () => {
+    appState.editingTask = {
+      project_id: null,
+      portfolio: '',
+      title: '',
+      description: '',
+      owner: 'Harmen',
+      priority: 'medium',
+      due_date: null,
+      meeting_at: null,
+      location: '',
+      meeting_duration_minutes: 60,
+    };
+    renderApp();
+  });
+
   document.querySelector('[data-action="add-task"]')?.addEventListener('click', (e) => {
     const projectId = e.currentTarget.dataset.projectId;
     const project = getDatabase().projects.find((p) => p.id === projectId);
@@ -2152,7 +2173,8 @@ function attachEvents() {
     const isMeeting = data.is_meeting === 'on';
     const payload = {
       id: data.id || nextId('tsk'),
-      project_id: data.project_id,
+      project_id: data.project_id || null,
+      portfolio: data.project_id ? null : (data.portfolio || null),
       title: data.title.trim(),
       description: (data.description || '').trim(),
       status: 'open',
@@ -2285,6 +2307,7 @@ function renderTaskDialog(db) {
           <div>
             <span class="eyebrow" style="color:var(--accent);font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;font-weight:600;">${t.id ? 'Taak bewerken' : 'Nieuwe taak'}</span>
             ${customer ? `<p class="muted" style="margin:6px 0 0;">${escapeHtml(customer.name)} · ${escapeHtml(project?.name || '')}</p>` : ''}
+            ${!t.project_id ? `<p class="muted" style="margin:6px 0 0;">Intern actiepunt</p>` : ''}
           </div>
           <button type="button" class="task-dialog__close" data-action="dialog-cancel" aria-label="Sluiten">×</button>
         </header>
@@ -2292,6 +2315,12 @@ function renderTaskDialog(db) {
         <input type="hidden" name="project_id" value="${escapeHtml(t.project_id || '')}" />
         <label><span>Titel</span><input type="text" name="title" value="${escapeHtml(t.title || '')}" required /></label>
         <label><span>Beschrijving</span><textarea name="description" rows="3">${escapeHtml(t.description || '')}</textarea></label>
+        ${!t.project_id ? `<label><span>Portefeuille</span>
+          <select name="portfolio">
+            <option value="">—</option>
+            ${PORTEFEUILLES.map((p) => `<option value="${escapeHtml(p.naam)}" ${p.naam === t.portfolio ? 'selected' : ''}>${escapeHtml(p.naam)}</option>`).join('')}
+          </select>
+        </label>` : ''}
         <div class="filter-grid">
           <label><span>Voor wie</span>
             <select name="owner">

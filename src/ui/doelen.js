@@ -3,7 +3,9 @@
 //
 // Bron is het Claude Doc "Portefeuilles 2027: invul-opzet" (DOC_URL). Dit is een
 // statische spiegel: pas eerst het doc aan en neem de wijziging dan hier over.
-// Geen Supabase, geen rekenlogica; alleen render.
+// Geen rekenlogica; alleen render. Uitzondering: de actiepunten bovenaan zijn
+// gewone taken uit Supabase (tabel tasks) zonder project_id, met de portefeuille
+// in tasks.portfolio. Die zijn wel af te vinken en toe te voegen.
 
 export const DOC_URL = 'https://claude.ai/artifact/3UzM7uEY4RoRgMuzBCNdQY';
 
@@ -103,7 +105,50 @@ export function doelenTotalen() {
   return { omzet, dagdelen };
 }
 
-export function renderDoelen({ escapeHtml } = {}) {
+// Interne actiepunten: taken zonder klantproject. Open eerst, op deadline
+// (zonder deadline achteraan), daarna op aanmaakdatum.
+export function actiepunten(db) {
+  const intern = (db?.tasks || []).filter((t) => !t.project_id);
+  const open = intern.filter((t) => t.status !== 'done').sort((a, b) =>
+    (a.due_date || '9999').localeCompare(b.due_date || '9999')
+    || (a.created_at || '').localeCompare(b.created_at || ''));
+  const klaar = intern.filter((t) => t.status === 'done')
+    .sort((a, b) => (b.completed_at || '').localeCompare(a.completed_at || ''))
+    .slice(0, 10);
+  return { open, klaar };
+}
+
+function renderActiepunten(db, { esc, fmtDate, dueLabel }) {
+  const { open, klaar } = actiepunten(db);
+  const deadline = (t) => {
+    if (!t.due_date) return '<span class="muted">—</span>';
+    const label = dueLabel ? dueLabel(t.due_date) : t.due_date;
+    const telaat = t.due_date < new Date().toISOString().slice(0, 10);
+    return `<span class="${telaat ? 'doelen-telaat' : ''}">${esc(label)}</span>`;
+  };
+  const rij = (t, done) => `<tr class="row-clickable" data-action="edit-task" data-task-id="${esc(t.id)}" title="Klik om te bewerken">
+    <td><input type="checkbox" data-action="toggle-task" data-task-id="${esc(t.id)}" ${done ? 'checked' : ''} /></td>
+    <td>${done ? `<span class="doelen-klaar">${esc(t.title)}</span>` : `<strong>${esc(t.title)}</strong>`}</td>
+    <td>${esc(t.portfolio || '—')}</td>
+    <td>${esc(t.owner || '—')}</td>
+    <td>${done ? `<span class="muted">${esc(t.completed_at && fmtDate ? fmtDate(t.completed_at) : '')}</span>` : deadline(t)}</td>
+  </tr>`;
+  return `<section class="card an-card">
+      <div class="doelen-kop">
+        <p class="eyebrow">Actiepunten · ${open.length} open</p>
+        <button type="button" class="button primary" data-action="add-actiepunt">+ Actiepunt</button>
+      </div>
+      <p class="muted">Voor het weekoverleg. Vink af wat klaar is, klik op een regel om eigenaar, deadline of portefeuille aan te passen. Ze staan ook op de Taken-tab.</p>
+      <table class="an-table"><thead><tr>
+        <th></th><th>Actiepunt</th><th>Portefeuille</th><th>Wie</th><th>Deadline</th>
+      </tr></thead><tbody>${open.length ? open.map((t) => rij(t, false)).join('') : '<tr><td colspan="5" class="muted">Geen open actiepunten.</td></tr>'}</tbody></table>
+      ${klaar.length ? `<details class="doelen-afgerond"><summary>Afgerond (${klaar.length})</summary>
+        <table class="an-table"><tbody>${klaar.map((t) => rij(t, true)).join('')}</tbody></table>
+      </details>` : ''}
+    </section>`;
+}
+
+export function renderDoelen(db, { escapeHtml, fmtDate, dueLabel } = {}) {
   const esc = (s) => escapeHtml(String(s ?? ''));
   const { omzet, dagdelen } = doelenTotalen();
 
@@ -140,6 +185,8 @@ export function renderDoelen({ escapeHtml } = {}) {
       <h1>Doelen 2027</h1>
       <p>Portefeuilles, eigenaren en KPI's per kwartaal, vastgesteld op de strategiedag van 4 december 2026. De eigenaar stuurt op de KPI, maar hoeft niet alles zelf uit te voeren. Bron: <a href="${esc(DOC_URL)}" target="_blank" rel="noopener">Portefeuilles 2027 (Claude Doc)</a>.</p>
     </header>
+
+    ${renderActiepunten(db, { esc, fmtDate, dueLabel })}
 
     <section class="card an-card">
       <p class="eyebrow">In het kort</p>

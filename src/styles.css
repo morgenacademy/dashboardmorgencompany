@@ -1151,3 +1151,10 @@ textarea { resize: vertical; min-height: 130px; }
 .doelen-page .an-table td, .doelen-page .an-table th { white-space: normal; vertical-align: top; }
 .doelen-page .an-table td:first-child { white-space: nowrap; }
 .doelen-page .an-table td strong { color: var(--text-primary); }
+.doelen-kop { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.doelen-kop .eyebrow { margin: 0; }
+.doelen-page .an-table td:first-child:has(input) { width: 28px; }
+.doelen-telaat { color: var(--danger, #ff6b6b); font-weight: 600; }
+.doelen-klaar { text-decoration: line-through; color: var(--text-muted); }
+.doelen-afgerond { margin-top: 12px; }
+.doelen-afgerond summary { cursor: pointer; color: var(--text-secondary); font-size: .86rem; }
