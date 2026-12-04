@@ -127,6 +127,11 @@ Elke maandag 07:00 UTC post `netlify/functions/weekoverzicht.mjs` (Netlify sched
 ### Taken-filters (`#/taken`)
 Wie, klant of project (of "Intern" voor actiepunten), en maand van de deadline. `takenFilterOk()` en `renderTakenFilter()` in `app.js`; het filter leeft alleen in `appState.takenFilter` en past zich toe bij elke wijziging.
 
+Kolom **Wie** toont `owner`. Een taak verwijderen kan in de taakdialoog (knop Verwijderen, met bevestiging).
+
+### Lijsten (`tasks.lijst` en `tasks.groep`)
+Lange checklists (eerste: "Overzetting BV", 51 taken `tsk_bv_*` uit de Excel-overzetlijst) zijn gewone taken met een `lijst` en een `groep` (stap). Ze staan **niet** tussen de losse taken: `#/taken` toont per lijst één inklapbaar blok (`renderLijsten()`), met daarbinnen per groep de taken. Actiepunten op `#/doelen` en "Aankomende taken" op de Overview slaan lijsttaken over. Het Teams-weekoverzicht geeft per lijst één regel (open per persoon, te laat, deze week). De agenda-feed neemt lijstdeadlines wel mee. De taakdialoog bewaart `lijst`/`groep` via verborgen velden. Schema: `docs/sql/2026-12-04-tasks-lijst-groep.sql`. Nieuwe lijst = taken invoegen met een nieuwe `lijst`-naam; er is geen aparte tabel.
+
 ### Funnel-vocabulaire (cross-cutting, zit in `app.js`)
 Ruwe `projects.pipeline_status` ≠ de buckets die de UI toont. `acquisitieBuckets(db)` vertaalt alles naar één gedeelde funnel: **Lead · Pending · Geaccepteerd · Gefactureerd · Betaald · Afgewezen**. Cruciaal:
 - **Gefactureerd** en **Betaald** komen NIET uit `pipeline_status` maar uit `finance_entries` (payment_status `gefactureerd`/`ontvangen`), **jaargescoped**. Zo matchen het `#/acquisitie`-bord, de Overview-tegels en de Finance-pagina exact.

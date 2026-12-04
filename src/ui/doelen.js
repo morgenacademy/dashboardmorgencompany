@@ -108,7 +108,7 @@ export function doelenTotalen() {
 // Interne actiepunten: taken zonder klantproject. Open eerst, op deadline
 // (zonder deadline achteraan), daarna op aanmaakdatum.
 export function actiepunten(db) {
-  const intern = (db?.tasks || []).filter((t) => !t.project_id);
+  const intern = (db?.tasks || []).filter((t) => !t.project_id && !t.lijst);
   const open = intern.filter((t) => t.status !== 'done').sort((a, b) =>
     (a.due_date || '9999').localeCompare(b.due_date || '9999')
     || (a.created_at || '').localeCompare(b.created_at || ''));

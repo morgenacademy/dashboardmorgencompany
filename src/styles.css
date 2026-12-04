@@ -1164,3 +1164,13 @@ textarea { resize: vertical; min-height: 130px; }
 .doelen-filter span { opacity: .6; margin-left: 4px; font-variant-numeric: tabular-nums; }
 .doelen-filter.is-active { background: var(--accent, #c8f560); color: #1a1030; font-weight: 600; }
 .doelen-filter.is-active span { opacity: .8; }
+
+/* Lijsten (checklists zoals Overzetting BV) op de Taken-pagina */
+.lijst > summary { cursor: pointer; list-style: none; }
+.lijst > summary::-webkit-details-marker { display: none; }
+.lijst > summary h2::before { content: '▸ '; color: var(--text-muted); }
+.lijst[open] > summary h2::before { content: '▾ '; }
+.lijst-groep { margin: 10px 0 0; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 10px; }
+.lijst-groep > summary { cursor: pointer; padding: 4px 0; }
+.lijst-groep .table-wrap { margin-top: 8px; }
+.task-dialog__delete { margin-right: auto; color: #FF8FB6; }
