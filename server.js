@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { getAiNews, getNetlifySites, getSupabaseProjects, getSharepointFiles } from './lib/integrations.mjs';
 
+import { getAgenda } from './lib/agenda.mjs';
+
 // Lokale tegenhanger van de Netlify Functions, zodat /api/* ook met `npm start` werkt.
 const apiRoutes = {
   '/api/ai-news': getAiNews,
@@ -33,6 +35,13 @@ const server = createServer(async (req, res) => {
   }
 
   const apiPath = req.url.split('?')[0];
+  if (apiPath === '/api/agenda') {
+    const q = new URL(req.url, 'http://localhost').searchParams;
+    const r = await getAgenda({ token: q.get('token') || '', wie: q.get('wie') || '' });
+    res.writeHead(r.status, r.headers);
+    res.end(r.body);
+    return;
+  }
   if (apiRoutes[apiPath]) {
     let payload;
     try { payload = await apiRoutes[apiPath](); }

@@ -22,6 +22,7 @@ node scripts/test-label-model.mjs          # regressietest voor label/kanaal-afl
 node scripts/test-analyse.mjs              # regressietest voor de Analyse-tab: model + gaps (geen netwerk nodig)
 node scripts/test-afsluiting.mjs           # regressietest voor de Afsluiting-tab: saldo Harmen/Karin (geen netwerk nodig)
 node scripts/test-uitbesteding.mjs         # regressietest voor de Uitbesteding-tab: marge op doorbelast werk (geen netwerk nodig)
+node scripts/test-agenda.mjs               # regressietest voor de agenda-feed: deadlines, afspraken, token (geen netwerk nodig)
 ```
 
 Let op: het `npm test`-commando uit de README bestaat **niet** (er is geen `test`-script). Gebruik de zes gerichte regressietests hierboven. De README beschrijft bovendien een **verouderde** architectuur (LocalStorage, `src/domain/`, `seed.js`, `products`/`deliveries`/`reviews`) die niet meer bestaat — **vertrouw de code, niet de README.**
@@ -109,6 +110,18 @@ Opdrachten die wij binnenhalen en door een ander laten uitvoeren: wat wij de kla
 ### Doelen 2027 (`src/ui/doelen.js`, route `#/doelen`)
 Statische spiegel van het Claude Doc "Portefeuilles 2027" (strategiedag 4-12-2026): portefeuilles met eigenaar, KPI's per kwartaal en de doorrekening van omzet en capaciteit. Geen Supabase en geen rekenlogica; alleen de totalen worden opgeteld. Het doc is leidend: pas eerst het doc aan en neem de wijziging dan over in de arrays bovenaan `doelen.js`.
 
+- **Actiepunten bovenaan zijn wel live data**: gewone `tasks`-rijen zonder `project_id` (sinds 4-12-2026 nullable, `docs/sql/2026-12-04-tasks-intern-actiepunten.sql`), met de portefeuille in `tasks.portfolio`. Ze staan ook op de Taken-tab als "Intern · <portefeuille>". Afvinken, toevoegen en bewerken gaat via de bestaande taakdialoog; die toont bij een interne taak een portefeuillekeuze. Een taak met project krijgt `portfolio = null`. Het filter Iedereen/Harmen/Karin boven de actiepunten matcht op `owner` (een gedeeld punt "Harmen & Karin" staat bij allebei) en onthoudt de keuze per browser in `localStorage` (alleen een weergavevoorkeur, geen data).
+
+### Agenda-feed (`lib/agenda.mjs`, `/api/agenda`)
+iCalendar-feed met de deadlines (hele-dag-items, "vrij") en afspraken (`meeting_at`) van alle **open** taken, ook de interne actiepunten. Agenda-apps abonneren zich op `https://morgendashboard.netlify.app/api/agenda?token=<AGENDA_TOKEN>` en optioneel `&wie=Harmen` of `&wie=Karin` (een gedeelde taak "Harmen & Karin" staat in beide). Afvinken in het dashboard haalt het item bij de volgende verversing weer uit de agenda.
+
+- **Beveiliging is de token, niet de gate.** Een agenda-app kan geen wachtwoordpagina invullen, dus `gate.js` laat `/api/agenda` door. De function weigert zonder geldige `?token=` (403) en staat helemaal uit zolang `AGENDA_TOKEN` niet in Netlify staat (503). Token gelekt? Nieuwe waarde zetten, opnieuw deployen, en opnieuw abonneren.
+- Pure opbouw in `buildAgendaIcs()`, getest in `scripts/test-agenda.mjs`. De data komt via de Supabase-REST-API met dezelfde publieke anon-key als de app.
+- Raakt vier plekken: `lib/agenda.mjs`, `netlify/functions/agenda.mjs`, `_redirects` en `server.js` (geeft text/calendar terug, geen JSON, dus niet via `apiRoutes`), plus de uitzondering in `gate.js`.
+
+### Taken-filters (`#/taken`)
+Wie, klant of project (of "Intern" voor actiepunten), en maand van de deadline. `takenFilterOk()` en `renderTakenFilter()` in `app.js`; het filter leeft alleen in `appState.takenFilter` en past zich toe bij elke wijziging.
+
 ### Funnel-vocabulaire (cross-cutting, zit in `app.js`)
 Ruwe `projects.pipeline_status` ≠ de buckets die de UI toont. `acquisitieBuckets(db)` vertaalt alles naar één gedeelde funnel: **Lead · Pending · Geaccepteerd · Gefactureerd · Betaald · Afgewezen**. Cruciaal:
 - **Gefactureerd** en **Betaald** komen NIET uit `pipeline_status` maar uit `finance_entries` (payment_status `gefactureerd`/`ontvangen`), **jaargescoped**. Zo matchen het `#/acquisitie`-bord, de Overview-tegels en de Finance-pagina exact.
@@ -161,7 +174,7 @@ Eén finance-id per project, dus een map verslepen **werkt de bestaande regel bi
 - **`timeout` bestaat niet op deze Mac.** Gebruik geen `timeout ...` in shell-checks (faalt stil met exit 127); `spawnSync`'s `timeout`-optie doet dat werk.
 
 ## Afsluiting voor BV: werkwijze met Karin
-Karins kant is nog niet compleet. Haar kosten staan er nu in als vaste **geschatte** maandbedragen (`fin_karin_actual_<jjjjmm>`, € 132,31 per maand, alleen jan t/m jul 2026). Doel: vóór 31-12-2026 haar echte cijfers erin, zodat de tab `#/afsluiting` het juiste bedrag geeft. Jij (Claude) zet alles in Supabase met `execute_sql` (project `jeqvjtnxgxpjviwhjmzr`); de tab heeft bewust geen invoer. Zonder Supabase-koppeling in de sessie kun je dit niet doen: zeg dat dan meteen.
+Karins kosten staan er sinds 04-12-2026 als **echte** regels in: 137 posten uit haar Jortt-administratie (`source='invoice'`, `owner` en `entity` op `Karin`), van 01-03-2025 t/m 23-10-2026. De geschatte maandbedragen (`fin_karin_actual_<jjjjmm>`, € 132,31 per maand) zijn daarmee weg; de tab toont geen geschatte posten meer bij Karin. Nog niet compleet: november en december 2026 ontbreken, en op een deel van de posten staat nog geen `vat_amount`. Doel: vóór 31-12-2026 ook die erin, zodat de tab `#/afsluiting` het juiste bedrag geeft. Jij (Claude) zet alles in Supabase met `execute_sql` (project `jeqvjtnxgxpjviwhjmzr`); de tab heeft bewust geen invoer. Zonder Supabase-koppeling in de sessie kun je dit niet doen: zeg dat dan meteen.
 
 **Begin van een sessie met Karin:** open `#/afsluiting` (of reken het na met `afsluitingModel`), noem het huidige saldo en het aantal geschatte posten, en loop daarna de lijst hieronder af. Lees na elke schrijfactie terug wat er in de tabel staat voordat je zegt dat het gelukt is.
 
@@ -176,11 +189,12 @@ Karins kant is nog niet compleet. Haar kosten staan er nu in als vaste **geschat
    ```
    - `amount` is het betaalde bedrag; `vat_amount` is het Nederlandse btw-deel daarvan. Laat `vat_amount` leeg bij buitenlandse SaaS met verlegde btw ("reverse charge"). Staat er wel NL-btw op de bon (Anthropic voor particulieren, Hostnet, Microsoft), vul hem in.
    - `category` uit de bestaande set: `Software/SaaS`, `AI/API credits`, `Verzekering`, `Hardware`, `Juridisch`, `Uitbesteding`, `Overig`.
+   - **Wat bij Karin als Morgen-kost telt (bevestigd door Harmen op 04-12-2026).** Haar horecabonnen zijn zakelijke etentjes van Morgen: Kaiseki, Meerbroeders, In de Zevende Hemel, Mace, Nom Nom, Eetcafe De Stip, Wijnfestival Den Bosch. En de post “Ministerie van Justitie en Veiligheid” (€ 33,85, 14-08-2026) is de Verklaring Omtrent het Gedrag die nodig was om de Lindenhaeghe-workshops te mogen geven. Merk die posten niet opnieuw aan als privé of als haar eigen andere werk. De VOG is btw-vrij, dus daar blijft `vat_amount` terecht leeg.
    - Kosten staan altijd op `payment_status='verwacht'`. Dat is de bestaande conventie, niet aanpassen.
-   - **Is een maand compleet, verwijder dan de schattingen van die maand:** `delete from finance_entries where id like 'fin_karin_actual_%_202603';`. Laat de `fin_karin_kost_*`-regels staan: dat zijn prognose-templates (`manual` + `monthly`) en die tellen niet mee in de afsluiting.
+   - De `fin_karin_actual_*`-schattingen zijn op 04-12-2026 allemaal verwijderd. Komt er ooit weer een maandschatting bij, haal hem weg zodra de echte posten van die maand binnen zijn: `delete from finance_entries where id like 'fin_karin_actual_%_202603';`. Laat de `fin_karin_kost_*`-regels staan: dat zijn prognose-templates (`manual` + `monthly`) en die tellen niet mee in de afsluiting.
    - Bekend en al opgenomen: Wix € 132 (26-03-2025, `fin_exp_2025_wix_1169710647`). Bekend maar nog niet opgenomen: Lovable $ 12,50 op 13-12-2025 (Mastercard 7114, bon in `Crediteuren/2025 Q4 Harmen`, naam eindigt op "(Karin)").
    - Herkennen wie betaald heeft: Harmen betaalt met Mastercard **9585** of de Rabo-rekening van Harmen van Heist B.V. Op Karins kaarten zijn eerder **7114** (Lovable) en **7476** (Anthropic) gezien.
-2. **Welke van haar facturen betaald zijn, en wanneer.** Nog open op gefactureerd: 202607-025 (€ 1.111), 202608-026 (€ 4,95), 202610-033 (€ 4,95) en 202610-035 (€ 800). Betaald? Verplaats de pdf in de acquisitie-map naar `5. Betaald` en draai de sync (eerst `--dry`). Zet ze niet los in Supabase. (202607-021/022/023 zijn op 27-11-2026 door Karin bevestigd als betaald en via de map verwerkt.)
+2. **Welke van haar facturen betaald zijn, en wanneer.** Nog open op gefactureerd: 202607-025 (€ 1.111), 202608-026 (€ 4,95), 202610-033 (€ 4,95) en 202610-035 (€ 800). Betaald? Verplaats de pdf in de acquisitie-map naar `5. Betaald` en draai de sync (eerst `--dry`). Zet ze niet los in Supabase. Let op: voor deze vier ligt nog géén pdf in de acquisitie-map — ze staan rechtstreeks in Supabase, dus de sync kan ze niet verschuiven. Zet de factuur-pdf er eerst in. (202607-021/022/023 zijn op 27-11-2026 door Karin bevestigd als betaald en via de map verwerkt.)
 3. **Haar omzet namens Morgen uit 2025.** Nu staan alleen Trappenfabriek Vermeulen (€ 765) en Mariette Reineke (€ 800) erin. Ontbreekt er iets, dan liefst via de acquisitie-map. Zonder pdf: een `income`-regel met `owner='Karin'`, `entity='Karin'`, `payment_status='ontvangen'` en het bedrag **ex btw**.
 4. **Eerdere onderlinge betalingen** tussen Karin en Harmen, bedrag ex btw:
    ```sql
@@ -191,10 +205,18 @@ Karins kant is nog niet compleet. Haar kosten staan er nu in als vaste **geschat
 5. **Akkoord op de rekenregel:** 50/50 van het netto resultaat, ex btw, t/m 31-12-2026, op ontvangen geld.
 
 ### Klaar als
-- Er staan geen geschatte posten meer bij Karin op de tab (de rode melding is weg).
+- ~~Er staan geen geschatte posten meer bij Karin op de tab (de rode melding is weg).~~ Gehaald op 04-12-2026.
+- Haar kosten over november en december 2026 staan erin.
+- De btw staat op de posten waar NL-btw op zit (zie “Open punten aan Karins kant”).
 - Alle juli-facturen hebben een definitieve status.
 - Harmen en Karin zijn het eens over de lijst "Al verrekend".
 - De bovenste zin op de tab is het bedrag dat overgemaakt wordt. Na die betaling voeg je hem toe als verrekening; dan staan beide regels op "—".
+
+### Open punten aan Karins kant
+- **Btw ontbreekt op een deel van de posten.** 50 van de 137 regels hebben geen `vat_amount`. Bij buitenlandse SaaS met verlegde btw klopt dat; bij deze niet, want daar zit NL-btw op: de horecabonnen (samen € 757,69 — Kaiseki € 225, In de Zevende Hemel € 144,44, Meerbroeders € 143,80, Mace € 89,85, Eetcafe De Stip € 88,60, Nom Nom € 66), Parkeren € 33,55 en Marketing € 330. Horeca is 9% op eten en 21% op drank — niet schatten, de bon erbij pakken. Scheelt grofweg € 60–130 aan kosten en dus € 30–65 op het saldo.
+- Ook binnen één leverancier is het inconsistent: twee identieke Canva-regels van € 12 waarvan er één wel en één geen btw heeft, en bij Anthropic (Claude) staat op één regel geen btw terwijl de andere € 3,78 hebben.
+- **Kosten van november en december 2026.** De laatste post is van 23-10-2026.
+- Veel posten uit de Jortt-import staan op een verzameldatum (de 1e van de maand, vooral 01-03-2026 en 01-06-2026) in plaats van de echte betaaldatum. Dat klopt binnen het jaar, maar is geen betrouwbare maandverdeling.
 
 ### Open punten aan Harmens kant
 Harmens kant is per 25-10-2026 gecontroleerd tegen Rabo (MT940) en creditcard (ICS) vanaf 2025. Nog open:

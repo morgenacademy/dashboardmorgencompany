@@ -8,7 +8,7 @@ import { lineChart, barChart, dualLineChart, teamMonthlyChart } from './ui/chart
 import { renderAnalyse } from './ui/analyse.js';
 import { renderAfsluiting } from './ui/afsluiting.js';
 import { renderUitbesteding } from './ui/uitbesteding.js';
-import { renderDoelen } from './ui/doelen.js';
+import { renderDoelen, PORTEFEUILLES } from './ui/doelen.js';
 import {
   actualExpenseEntries,
   buildActualVendorRows,
@@ -141,7 +141,7 @@ function dueTone(dateStr) {
   return 'info';
 }
 
-const appState = { route: '/', filters: {}, chartHidden: new Set(), editingTask: null, editingCustomer: null, editingTrip: null, tripFilters: {}, analyseIncludeOpen: true };
+const appState = { route: '/', filters: {}, chartHidden: new Set(), editingTask: null, editingCustomer: null, editingTrip: null, tripFilters: {}, analyseIncludeOpen: true, takenFilter: {}, actiepuntFilter: (() => { try { return localStorage.getItem('actiepuntFilter') || 'Iedereen'; } catch { return 'Iedereen'; } })() };
 
 const OWNER_OPTIONS = ['Harmen', 'Karin', 'Danielle', 'Harmen & Karin', 'Harmen & Danielle', 'Karin & Danielle'];
 
@@ -1216,11 +1216,58 @@ function renderProjectDetail(db, projectId) {
     </section>`;
 }
 
+// Filters op de Taken-tab: wie, klant of project (of intern), en maand van de deadline.
+function takenFilterOk(t, f, projectsById) {
+  if (f.wie && !String(t.owner || '').split('&').map((x) => x.trim()).includes(f.wie)) return false;
+  if (f.waar) {
+    const [soort, id] = f.waar.split(':');
+    if (soort === 'intern' && t.project_id) return false;
+    if (soort === 'p' && t.project_id !== id) return false;
+    if (soort === 'c' && projectsById[t.project_id]?.customer_id !== id) return false;
+  }
+  if (f.maand) {
+    if (f.maand === 'geen' ? !!t.due_date : String(t.due_date || '').slice(0, 7) !== f.maand) return false;
+  }
+  return true;
+}
+
+function renderTakenFilter(db, f, projectsById) {
+  const metTaken = new Set(db.tasks.map((t) => t.project_id).filter(Boolean));
+  const klanten = db.customers
+    .map((c) => ({ c, projecten: db.projects.filter((p) => p.customer_id === c.id && metTaken.has(p.id)) }))
+    .filter((k) => k.projecten.length)
+    .sort((a, b) => a.c.name.localeCompare(b.c.name, 'nl'));
+  const waarOpties = [`<option value="">Alle klanten en projecten</option>`,
+    `<option value="intern" ${f.waar === 'intern' ? 'selected' : ''}>Intern (actiepunten)</option>`,
+    ...klanten.map(({ c, projecten }) => `<optgroup label="${escapeHtml(c.name)}">
+      <option value="c:${escapeHtml(c.id)}" ${f.waar === `c:${c.id}` ? 'selected' : ''}>${escapeHtml(c.name)}: alle projecten</option>
+      ${projecten.map((p) => `<option value="p:${escapeHtml(p.id)}" ${f.waar === `p:${p.id}` ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
+    </optgroup>`)].join('');
+  const maanden = [...new Set(db.tasks.map((t) => String(t.due_date || '').slice(0, 7)).filter(Boolean))].sort();
+  const maandOpties = [`<option value="">Alle maanden</option>`,
+    ...maanden.map((m) => `<option value="${m}" ${f.maand === m ? 'selected' : ''}>${escapeHtml(fmtMonthKey(m))}</option>`),
+    `<option value="geen" ${f.maand === 'geen' ? 'selected' : ''}>Zonder deadline</option>`].join('');
+  const actief = f.wie || f.waar || f.maand;
+  return `<section class="panel">
+    <form id="taken-filter" class="filter-grid">
+      <label><span>Wie</span><select name="wie">
+        <option value="">Iedereen</option>
+        ${['Harmen', 'Karin', 'Danielle'].map((w) => `<option value="${w}" ${f.wie === w ? 'selected' : ''}>${w}</option>`).join('')}
+      </select></label>
+      <label><span>Klant of project</span><select name="waar">${waarOpties}</select></label>
+      <label><span>Maand (deadline)</span><select name="maand">${maandOpties}</select></label>
+      ${actief ? `<div class="filter-actions"><button type="button" class="button ghost" data-action="reset-taken-filter">Reset</button></div>` : ''}
+    </form>
+  </section>`;
+}
+
 function renderTaken(db) {
   const customersById = Object.fromEntries(db.customers.map((c) => [c.id, c]));
   const projectsById = Object.fromEntries(db.projects.map((p) => [p.id, p]));
-  const open = db.tasks.filter((t) => t.status !== 'done');
-  const done = db.tasks.filter((t) => t.status === 'done')
+  const f = appState.takenFilter || {};
+  const tasks = db.tasks.filter((t) => takenFilterOk(t, f, projectsById));
+  const open = tasks.filter((t) => t.status !== 'done');
+  const done = tasks.filter((t) => t.status === 'done')
     .sort((a, b) => (b.completed_at || '').localeCompare(a.completed_at || ''))
     .slice(0, 20);
   const overdue = open.filter((t) => relDays(t.due_date) !== null && relDays(t.due_date) < 0).sort((a, b) => (a.due_date || '').localeCompare(b.due_date || ''));
@@ -1228,13 +1275,19 @@ function renderTaken(db) {
   const week = open.filter((t) => { const d = relDays(t.due_date); return d !== null && d > 0 && d <= 7; }).sort((a, b) => (a.due_date || '').localeCompare(b.due_date || ''));
   const later = open.filter((t) => { const d = relDays(t.due_date); return d === null || d > 7; });
 
-  const taskRowOpen = (t, tone) => {
+  // Een taak zonder project is een intern actiepunt (Doelen 2027).
+  const projectCell = (t) => {
+    if (!t.project_id) return `<a href="#/doelen"><span class="muted">Intern</span>${t.portfolio ? ` · ${escapeHtml(t.portfolio)}` : ''}</a>`;
     const proj = projectsById[t.project_id];
     const cust = proj ? customersById[proj.customer_id] : null;
+    return `<a href="#/projecten/${escapeHtml(t.project_id)}"><span class="muted">${escapeHtml(cust?.name || '')}</span> · ${escapeHtml(proj?.name || '')}</a>`;
+  };
+
+  const taskRowOpen = (t, tone) => {
     return [
       `<input type="checkbox" data-action="toggle-task" data-task-id="${escapeHtml(t.id)}" />`,
       `<strong>${escapeHtml(t.title)}</strong>`,
-      `<a href="#/projecten/${escapeHtml(t.project_id)}"><span class="muted">${escapeHtml(cust?.name || '')}</span> · ${escapeHtml(proj?.name || '')}</a>`,
+      projectCell(t),
       t.due_date ? badge(dueLabel(t.due_date), tone) : '<span class="muted">—</span>',
       badge(PRIORITIES.find((p) => p.value === t.priority)?.label || t.priority, t.priority === 'high' ? 'danger' : t.priority === 'medium' ? 'warning' : 'info'),
     ];
@@ -1255,12 +1308,10 @@ function renderTaken(db) {
       ${table(
         ['','Taak','Project','Klaar op'],
         done.map((t) => {
-          const proj = projectsById[t.project_id];
-          const cust = proj ? customersById[proj.customer_id] : null;
           return [
             `<input type="checkbox" data-action="toggle-task" data-task-id="${escapeHtml(t.id)}" checked />`,
             `<span style="text-decoration:line-through;color:var(--text-muted);">${escapeHtml(t.title)}</span>`,
-            `<a href="#/projecten/${escapeHtml(t.project_id)}"><span class="muted">${escapeHtml(cust?.name || '')}</span> · ${escapeHtml(proj?.name || '')}</a>`,
+            projectCell(t),
             t.completed_at ? `<span class="muted">${fmtDate(t.completed_at)}</span>` : '<span class="muted">—</span>',
           ];
         }),
@@ -1271,11 +1322,12 @@ function renderTaken(db) {
   return `
     <section class="page-section">
       <div class="section-header"><div><h1>Taken</h1><p>Alles wat openstaat, gegroepeerd op urgentie.</p></div></div>
+      ${renderTakenFilter(db, f, projectsById)}
       ${overdue.length ? renderGroup(`Te laat (${overdue.length})`, overdue, 'danger') : ''}
       ${today.length ? renderGroup('Vandaag', today, 'warning') : ''}
       ${week.length ? renderGroup('Deze week', week, 'warning') : ''}
       ${later.length ? renderGroup('Later / zonder deadline', later, 'info') : ''}
-      ${!open.length ? `<section class="panel"><p class="empty-state">Geen open taken.</p></section>` : ''}
+      ${!open.length ? `<section class="panel"><p class="empty-state">${(f.wie || f.waar || f.maand) ? 'Geen open taken voor dit filter.' : 'Geen open taken.'}</p></section>` : ''}
       ${doneSection}
     </section>`;
 }
@@ -1755,7 +1807,7 @@ function renderPage(db, route) {
     case '/finance':   return renderFinance(db);
     case '/klanten':   return renderKlanten(db);
     case '/uitbesteding': return renderUitbesteding(db, { escapeHtml });
-    case '/doelen':    return renderDoelen({ escapeHtml });
+    case '/doelen':    return renderDoelen(db, { escapeHtml, fmtDate, dueLabel, wie: appState.actiepuntFilter });
     case '/afsluiting': return renderAfsluiting(db, { escapeHtml, settlementsError: db.settlementsError });
     default:           return renderOverview(db);
   }
@@ -2055,6 +2107,42 @@ function attachEvents() {
     });
   });
 
+  // Taken: filters passen zich direct toe bij elke wijziging.
+  document.getElementById('taken-filter')?.addEventListener('change', (e) => {
+    appState.takenFilter = Object.fromEntries(new FormData(e.currentTarget).entries());
+    renderApp();
+  });
+  document.querySelector('[data-action="reset-taken-filter"]')?.addEventListener('click', () => {
+    appState.takenFilter = {};
+    renderApp();
+  });
+
+  // Doelen 2027: filter per persoon (onthouden in deze browser).
+  document.querySelectorAll('[data-action="actiepunt-filter"]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      appState.actiepuntFilter = e.currentTarget.dataset.wie;
+      try { localStorage.setItem('actiepuntFilter', appState.actiepuntFilter); } catch {}
+      renderApp();
+    });
+  });
+
+  // Doelen 2027: intern actiepunt, zonder klantproject.
+  document.querySelector('[data-action="add-actiepunt"]')?.addEventListener('click', () => {
+    appState.editingTask = {
+      project_id: null,
+      portfolio: '',
+      title: '',
+      description: '',
+      owner: ['Harmen', 'Karin'].includes(appState.actiepuntFilter) ? appState.actiepuntFilter : 'Harmen',
+      priority: 'medium',
+      due_date: null,
+      meeting_at: null,
+      location: '',
+      meeting_duration_minutes: 60,
+    };
+    renderApp();
+  });
+
   document.querySelector('[data-action="add-task"]')?.addEventListener('click', (e) => {
     const projectId = e.currentTarget.dataset.projectId;
     const project = getDatabase().projects.find((p) => p.id === projectId);
@@ -2152,7 +2240,8 @@ function attachEvents() {
     const isMeeting = data.is_meeting === 'on';
     const payload = {
       id: data.id || nextId('tsk'),
-      project_id: data.project_id,
+      project_id: data.project_id || null,
+      portfolio: data.project_id ? null : (data.portfolio || null),
       title: data.title.trim(),
       description: (data.description || '').trim(),
       status: 'open',
@@ -2285,6 +2374,7 @@ function renderTaskDialog(db) {
           <div>
             <span class="eyebrow" style="color:var(--accent);font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;font-weight:600;">${t.id ? 'Taak bewerken' : 'Nieuwe taak'}</span>
             ${customer ? `<p class="muted" style="margin:6px 0 0;">${escapeHtml(customer.name)} · ${escapeHtml(project?.name || '')}</p>` : ''}
+            ${!t.project_id ? `<p class="muted" style="margin:6px 0 0;">Intern actiepunt</p>` : ''}
           </div>
           <button type="button" class="task-dialog__close" data-action="dialog-cancel" aria-label="Sluiten">×</button>
         </header>
@@ -2292,6 +2382,12 @@ function renderTaskDialog(db) {
         <input type="hidden" name="project_id" value="${escapeHtml(t.project_id || '')}" />
         <label><span>Titel</span><input type="text" name="title" value="${escapeHtml(t.title || '')}" required /></label>
         <label><span>Beschrijving</span><textarea name="description" rows="3">${escapeHtml(t.description || '')}</textarea></label>
+        ${!t.project_id ? `<label><span>Portefeuille</span>
+          <select name="portfolio">
+            <option value="">—</option>
+            ${PORTEFEUILLES.map((p) => `<option value="${escapeHtml(p.naam)}" ${p.naam === t.portfolio ? 'selected' : ''}>${escapeHtml(p.naam)}</option>`).join('')}
+          </select>
+        </label>` : ''}
         <div class="filter-grid">
           <label><span>Voor wie</span>
             <select name="owner">
