@@ -144,6 +144,8 @@ function dueTone(dateStr) {
 const appState = { route: '/', filters: {}, chartHidden: new Set(), editingTask: null, editingCustomer: null, editingTrip: null, tripFilters: {}, analyseIncludeOpen: true, takenFilter: {}, actiepuntFilter: (() => { try { return localStorage.getItem('actiepuntFilter') || 'Iedereen'; } catch { return 'Iedereen'; } })() };
 
 const OWNER_OPTIONS = ['Harmen', 'Karin', 'Danielle', 'Harmen & Karin', 'Harmen & Danielle', 'Karin & Danielle'];
+// Taken (todo's) zijn alleen voor Harmen en Karin; Danielle blijft bij projecten en financiën.
+const TASK_OWNER_OPTIONS = ['Harmen', 'Karin', 'Harmen & Karin'];
 
 const TRIP_CATEGORY = 'Kilometers';
 const isTripEntry = (f) => f.category === TRIP_CATEGORY;
@@ -1256,7 +1258,7 @@ function renderTakenFilter(db, f, projectsById) {
     <form id="taken-filter" class="filter-grid">
       <label><span>Wie</span><select name="wie">
         <option value="">Iedereen</option>
-        ${['Harmen', 'Karin', 'Danielle'].map((w) => `<option value="${w}" ${f.wie === w ? 'selected' : ''}>${w}</option>`).join('')}
+        ${['Harmen', 'Karin'].map((w) => `<option value="${w}" ${f.wie === w ? 'selected' : ''}>${w}</option>`).join('')}
       </select></label>
       <label><span>Klant of project</span><select name="waar">${waarOpties}</select></label>
       <label><span>Maand (deadline)</span><select name="maand">${maandOpties}</select></label>
@@ -2448,7 +2450,7 @@ function renderTaskDialog(db) {
   const isMeeting = !!t.meeting_at;
   const localDt = t.meeting_at ? new Date(t.meeting_at).toISOString().slice(0, 16) : '';
   const ownerSelected = t.owner || project?.owner || 'Harmen';
-  const inOwnerOptions = OWNER_OPTIONS.includes(ownerSelected);
+  const inOwnerOptions = TASK_OWNER_OPTIONS.includes(ownerSelected);
   return `
     <dialog id="task-dialog" class="task-dialog">
       <form id="task-form" class="stack-form">
@@ -2475,7 +2477,7 @@ function renderTaskDialog(db) {
         <div class="filter-grid">
           <label><span>Voor wie</span>
             <select name="owner">
-              ${OWNER_OPTIONS.map((o) => `<option value="${escapeHtml(o)}" ${o === ownerSelected ? 'selected' : ''}>${escapeHtml(o)}</option>`).join('')}
+              ${TASK_OWNER_OPTIONS.map((o) => `<option value="${escapeHtml(o)}" ${o === ownerSelected ? 'selected' : ''}>${escapeHtml(o)}</option>`).join('')}
               ${!inOwnerOptions && ownerSelected ? `<option value="${escapeHtml(ownerSelected)}" selected>${escapeHtml(ownerSelected)}</option>` : ''}
             </select>
           </label>
