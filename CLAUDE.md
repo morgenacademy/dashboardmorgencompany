@@ -24,6 +24,7 @@ node scripts/test-afsluiting.mjs           # regressietest voor de Afsluiting-ta
 node scripts/test-uitbesteding.mjs         # regressietest voor de Uitbesteding-tab: marge op doorbelast werk (geen netwerk nodig)
 node scripts/test-agenda.mjs               # regressietest voor de agenda-feed: deadlines, afspraken, token (geen netwerk nodig)
 node scripts/test-weekoverzicht.mjs        # regressietest voor het Teams-weekoverzicht (geen netwerk nodig)
+node scripts/test-teamsbot.mjs            # regressietest voor de Teams-bot (@Morgen taak/klaar/open; geen netwerk nodig)
 node scripts/weekoverzicht.mjs --dry       # toon het weekoverzicht met echte data, verstuurt niets
 ```
 
@@ -123,6 +124,9 @@ iCalendar-feed met de deadlines (hele-dag-items, "vrij") en afspraken (`meeting_
 
 ### Teams-weekoverzicht (`lib/weekoverzicht.mjs`, gepland)
 Elke maandag 07:00 UTC post `netlify/functions/weekoverzicht.mjs` (Netlify scheduled function) een Adaptive Card in Teams: per persoon (Harmen, Karin) wat te laat is en wat de komende 7 dagen moet, het aantal open taken, en de omzet van het lopende jaar (gefactureerd + ontvangen, plus toegezegd) tegen `OMZETDOEL`. Versturen gaat naar een Teams-workflow ("Post to a channel when a webhook request is received") waarvan de URL als geheime env-var `TEAMS_WEBHOOK_URL` in Netlify staat; zonder die var doet de functie niets. Handmatig: `node scripts/weekoverzicht.mjs --dry` (toont, leest Supabase) of `--send`. Rekenregels in `weekoverzichtModel()`, getest in `scripts/test-weekoverzicht.mjs`.
+
+### Teams-bot (`@Morgen` in het kanaal)
+Uitgaande Teams-webhook ("Outgoing webhook", aangemaakt via Team beheren > Apps) post elk `@Morgen`-bericht naar `/api/teams` (`netlify/functions/teams.mjs` -> `lib/teamsbot.mjs`). Beveiliging: HMAC-SHA256 over de body met het base64-geheim uit Teams, als geheime env-var `TEAMS_OUTGOING_SECRET`; zonder die var 503, bij een foute handtekening 401. `gate.js` laat `/api/teams` door. Commando's: `taak <titel> [voor Karin|Harmen|ons] [op vrijdag|12 dec|15-1]` (standaard eigenaar = afzender, intern, geen project), `klaar <woorden>` of `klaar #code` (bij meerdere treffers een keuzelijst; eigen taak wint), `open [naam]`, `help`. Antwoord moet binnen 5 seconden. Pure delen getest in `scripts/test-teamsbot.mjs`.
 
 ### Taken-filters (`#/taken`)
 Wie, klant of project (of "Intern" voor actiepunten), en maand van de deadline. `takenFilterOk()` en `renderTakenFilter()` in `app.js`; het filter leeft alleen in `appState.takenFilter` en past zich toe bij elke wijziging.
