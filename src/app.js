@@ -141,7 +141,7 @@ function dueTone(dateStr) {
   return 'info';
 }
 
-const appState = { route: '/', filters: {}, chartHidden: new Set(), editingTask: null, editingCustomer: null, editingTrip: null, tripFilters: {}, analyseIncludeOpen: true };
+const appState = { route: '/', filters: {}, chartHidden: new Set(), editingTask: null, editingCustomer: null, editingTrip: null, tripFilters: {}, analyseIncludeOpen: true, actiepuntFilter: (() => { try { return localStorage.getItem('actiepuntFilter') || 'Iedereen'; } catch { return 'Iedereen'; } })() };
 
 const OWNER_OPTIONS = ['Harmen', 'Karin', 'Danielle', 'Harmen & Karin', 'Harmen & Danielle', 'Karin & Danielle'];
 
@@ -1759,7 +1759,7 @@ function renderPage(db, route) {
     case '/finance':   return renderFinance(db);
     case '/klanten':   return renderKlanten(db);
     case '/uitbesteding': return renderUitbesteding(db, { escapeHtml });
-    case '/doelen':    return renderDoelen(db, { escapeHtml, fmtDate, dueLabel });
+    case '/doelen':    return renderDoelen(db, { escapeHtml, fmtDate, dueLabel, wie: appState.actiepuntFilter });
     case '/afsluiting': return renderAfsluiting(db, { escapeHtml, settlementsError: db.settlementsError });
     default:           return renderOverview(db);
   }
@@ -2059,6 +2059,15 @@ function attachEvents() {
     });
   });
 
+  // Doelen 2027: filter per persoon (onthouden in deze browser).
+  document.querySelectorAll('[data-action="actiepunt-filter"]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      appState.actiepuntFilter = e.currentTarget.dataset.wie;
+      try { localStorage.setItem('actiepuntFilter', appState.actiepuntFilter); } catch {}
+      renderApp();
+    });
+  });
+
   // Doelen 2027: intern actiepunt, zonder klantproject.
   document.querySelector('[data-action="add-actiepunt"]')?.addEventListener('click', () => {
     appState.editingTask = {
@@ -2066,7 +2075,7 @@ function attachEvents() {
       portfolio: '',
       title: '',
       description: '',
-      owner: 'Harmen',
+      owner: ['Harmen', 'Karin'].includes(appState.actiepuntFilter) ? appState.actiepuntFilter : 'Harmen',
       priority: 'medium',
       due_date: null,
       meeting_at: null,

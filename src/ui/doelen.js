@@ -118,8 +118,22 @@ export function actiepunten(db) {
   return { open, klaar };
 }
 
-function renderActiepunten(db, { esc, fmtDate, dueLabel }) {
-  const { open, klaar } = actiepunten(db);
+// Filter per persoon voor het weekoverleg. Een gedeeld actiepunt
+// ("Harmen & Karin") staat bij allebei.
+export const ACTIEPUNT_FILTERS = ['Iedereen', 'Harmen', 'Karin'];
+export function voorPersoon(taak, wie) {
+  if (!wie || wie === 'Iedereen') return true;
+  return String(taak.owner || '').split('&').map((s) => s.trim()).includes(wie);
+}
+
+function renderActiepunten(db, { esc, fmtDate, dueLabel, wie = 'Iedereen' }) {
+  const alle = actiepunten(db);
+  const open = alle.open.filter((t) => voorPersoon(t, wie));
+  const klaar = alle.klaar.filter((t) => voorPersoon(t, wie));
+  const filterKnoppen = ACTIEPUNT_FILTERS.map((f) => {
+    const n = alle.open.filter((t) => voorPersoon(t, f)).length;
+    return `<button type="button" class="doelen-filter${f === wie ? ' is-active' : ''}" data-action="actiepunt-filter" data-wie="${esc(f)}">${esc(f)} <span>${n}</span></button>`;
+  }).join('');
   const deadline = (t) => {
     if (!t.due_date) return '<span class="muted">—</span>';
     const label = dueLabel ? dueLabel(t.due_date) : t.due_date;
@@ -135,8 +149,11 @@ function renderActiepunten(db, { esc, fmtDate, dueLabel }) {
   </tr>`;
   return `<section class="card an-card">
       <div class="doelen-kop">
-        <p class="eyebrow">Actiepunten · ${open.length} open</p>
-        <button type="button" class="button primary" data-action="add-actiepunt">+ Actiepunt</button>
+        <p class="eyebrow">Actiepunten · ${open.length} open${wie !== 'Iedereen' ? ` voor ${esc(wie)}` : ''}</p>
+        <div class="doelen-acties">
+          <div class="doelen-filters" role="group" aria-label="Filter per persoon">${filterKnoppen}</div>
+          <button type="button" class="button primary" data-action="add-actiepunt">+ Actiepunt</button>
+        </div>
       </div>
       <p class="muted">Voor het weekoverleg. Vink af wat klaar is, klik op een regel om eigenaar, deadline of portefeuille aan te passen. Ze staan ook op de Taken-tab.</p>
       <table class="an-table"><thead><tr>
@@ -148,7 +165,7 @@ function renderActiepunten(db, { esc, fmtDate, dueLabel }) {
     </section>`;
 }
 
-export function renderDoelen(db, { escapeHtml, fmtDate, dueLabel } = {}) {
+export function renderDoelen(db, { escapeHtml, fmtDate, dueLabel, wie } = {}) {
   const esc = (s) => escapeHtml(String(s ?? ''));
   const { omzet, dagdelen } = doelenTotalen();
 
@@ -186,7 +203,7 @@ export function renderDoelen(db, { escapeHtml, fmtDate, dueLabel } = {}) {
       <p>Portefeuilles, eigenaren en KPI's per kwartaal, vastgesteld op de strategiedag van 4 december 2026. De eigenaar stuurt op de KPI, maar hoeft niet alles zelf uit te voeren. Bron: <a href="${esc(DOC_URL)}" target="_blank" rel="noopener">Portefeuilles 2027 (Claude Doc)</a>.</p>
     </header>
 
-    ${renderActiepunten(db, { esc, fmtDate, dueLabel })}
+    ${renderActiepunten(db, { esc, fmtDate, dueLabel, wie })}
 
     <section class="card an-card">
       <p class="eyebrow">In het kort</p>

@@ -1158,3 +1158,9 @@ textarea { resize: vertical; min-height: 130px; }
 .doelen-klaar { text-decoration: line-through; color: var(--text-muted); }
 .doelen-afgerond { margin-top: 12px; }
 .doelen-afgerond summary { cursor: pointer; color: var(--text-secondary); font-size: .86rem; }
+.doelen-acties { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.doelen-filters { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
+.doelen-filter { border: 0; background: transparent; color: var(--text-secondary); font: inherit; font-size: .82rem; padding: 5px 12px; border-radius: 999px; cursor: pointer; }
+.doelen-filter span { opacity: .6; margin-left: 4px; font-variant-numeric: tabular-nums; }
+.doelen-filter.is-active { background: var(--accent, #c8f560); color: #1a1030; font-weight: 600; }
+.doelen-filter.is-active span { opacity: .8; }
