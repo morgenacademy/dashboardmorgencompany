@@ -1146,3 +1146,8 @@ textarea { resize: vertical; min-height: 130px; }
 .ub-marge .ub-pct { display: block; font-weight: 600; font-size: .74rem; color: var(--text-muted); }
 .ub-neg { color: var(--tone-danger); }
 .ub-total td { font-weight: 700; color: var(--text-primary); border-top: 1px solid var(--glass-border); padding-top: 12px; }
+
+/* Doelen 2027 (src/ui/doelen.js): lange teksten in de cellen laten afbreken. */
+.doelen-page .an-table td, .doelen-page .an-table th { white-space: normal; vertical-align: top; }
+.doelen-page .an-table td:first-child { white-space: nowrap; }
+.doelen-page .an-table td strong { color: var(--text-primary); }
