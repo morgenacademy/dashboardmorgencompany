@@ -127,7 +127,7 @@ Elke maandag 07:00 UTC post `netlify/functions/weekoverzicht.mjs` (Netlify sched
 ### Taken-filters (`#/taken`)
 Wie, klant of project (of "Intern" voor actiepunten), en maand van de deadline. `takenFilterOk()` en `renderTakenFilter()` in `app.js`; het filter leeft alleen in `appState.takenFilter` en past zich toe bij elke wijziging.
 
-Kolom **Wie** toont `owner`. Een taak verwijderen kan in de taakdialoog (knop Verwijderen, met bevestiging).
+Kolom **Wie** toont `owner` als ronde foto (`ownerAvatars()`, foto's in `assets/team/`; gedeelde taken tonen er twee, wie geen foto heeft krijgt initialen). Let op: `assets/` valt buiten de wachtwoord-gate. Een taak verwijderen kan in de taakdialoog (knop Verwijderen, met bevestiging).
 
 ### Lijsten (`tasks.lijst` en `tasks.groep`)
 Lange checklists (eerste: "Overzetting BV", 51 taken `tsk_bv_*` uit de Excel-overzetlijst) zijn gewone taken met een `lijst` en een `groep` (stap). Ze staan **niet** tussen de losse taken: `#/taken` toont per lijst één inklapbaar blok (`renderLijsten()`), met daarbinnen per groep de taken. Actiepunten op `#/doelen` en "Aankomende taken" op de Overview slaan lijsttaken over. Het Teams-weekoverzicht geeft per lijst één regel (open per persoon, te laat, deze week). De agenda-feed neemt lijstdeadlines wel mee. De taakdialoog bewaart `lijst`/`groep` via verborgen velden. Schema: `docs/sql/2026-12-04-tasks-lijst-groep.sql`. Nieuwe lijst = taken invoegen met een nieuwe `lijst`-naam; er is geen aparte tabel.

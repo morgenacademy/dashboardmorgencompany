@@ -1296,7 +1296,7 @@ function renderTaken(db) {
       `<input type="checkbox" data-action="toggle-task" data-task-id="${escapeHtml(t.id)}" />`,
       `<strong>${escapeHtml(t.title)}</strong>`,
       projectCell(t),
-      `<span class="muted">${escapeHtml(t.owner || '—')}</span>`,
+      ownerAvatars(t.owner),
       t.due_date ? badge(dueLabel(t.due_date), tone) : '<span class="muted">—</span>',
       badge(PRIORITIES.find((p) => p.value === t.priority)?.label || t.priority, t.priority === 'high' ? 'danger' : t.priority === 'medium' ? 'warning' : 'info'),
     ];
@@ -1321,7 +1321,7 @@ function renderTaken(db) {
             `<input type="checkbox" data-action="toggle-task" data-task-id="${escapeHtml(t.id)}" checked />`,
             `<span style="text-decoration:line-through;color:var(--text-muted);">${escapeHtml(t.title)}</span>`,
             projectCell(t),
-            `<span class="muted">${escapeHtml(t.owner || '—')}</span>`,
+            ownerAvatars(t.owner),
             t.completed_at ? `<span class="muted">${fmtDate(t.completed_at)}</span>` : '<span class="muted">—</span>',
           ];
         }),
@@ -1341,6 +1341,17 @@ function renderTaken(db) {
       ${renderLijsten(lijstTaken)}
       ${doneSection}
     </section>`;
+}
+
+// Wie: ronde foto per persoon (gedeelde taken "Harmen & Karin" tonen er twee),
+// initialen voor wie geen foto heeft. Volledige naam staat in de tooltip.
+const TEAM_FOTO = { Harmen: '/assets/team/harmen.jpg', Karin: '/assets/team/karin.jpg' };
+function ownerAvatars(owner) {
+  const namen = String(owner || '').split('&').map((n) => n.trim()).filter(Boolean);
+  if (!namen.length) return '<span class="muted">—</span>';
+  return `<span class="avatars" title="${escapeHtml(namen.join(' & '))}">${namen.map((n) => TEAM_FOTO[n]
+    ? `<img class="avatar" src="${TEAM_FOTO[n]}" alt="${escapeHtml(n)}" />`
+    : `<span class="avatar avatar--tekst">${escapeHtml(n.slice(0, 2))}</span>`).join('')}</span>`;
 }
 
 // Lijsten (checklists zoals Overzetting BV): één inklapbaar blok per lijst met
@@ -1363,7 +1374,7 @@ function renderLijsten(taken) {
       return `<tr class="row-clickable" data-action="edit-task" data-task-id="${escapeHtml(t.id)}" title="Klik om te bewerken">
         <td><input type="checkbox" data-action="toggle-task" data-task-id="${escapeHtml(t.id)}" ${isDone ? 'checked' : ''} /></td>
         <td>${isDone ? `<span style="text-decoration:line-through;color:var(--text-muted);">${escapeHtml(t.title)}</span>` : `<strong>${escapeHtml(t.title)}</strong>`}</td>
-        <td><span class="muted">${escapeHtml(t.owner || '—')}</span></td>
+        <td>${ownerAvatars(t.owner)}</td>
         <td>${t.due_date ? badge(dueLabel(t.due_date), isDone ? 'info' : tone) : '<span class="muted">—</span>'}</td>
       </tr>`;
     };
