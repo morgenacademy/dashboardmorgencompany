@@ -90,8 +90,8 @@ update tasks set status = 'done', completed_at = now() where id = 'tsk_abc123';
 Lukt geen van beide, geef dan de regel die de gebruiker in het Teams-kanaal
 kan plakken:
 
-`@Morgen taak Offerte Gemeente Tilburg sturen voor Karin op 11-12`
-of `@Morgen klaar offerte tilburg`
+`@Todo taak Offerte Gemeente Tilburg sturen voor Karin op 11-12`
+of `@Todo klaar offerte tilburg`
 
 ## Na het uitvoeren
 
