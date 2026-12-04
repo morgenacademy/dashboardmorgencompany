@@ -8,6 +8,7 @@ import { lineChart, barChart, dualLineChart, teamMonthlyChart } from './ui/chart
 import { renderAnalyse } from './ui/analyse.js';
 import { renderAfsluiting } from './ui/afsluiting.js';
 import { renderUitbesteding } from './ui/uitbesteding.js';
+import { renderDoelen } from './ui/doelen.js';
 import {
   actualExpenseEntries,
   buildActualVendorRows,
@@ -1723,6 +1724,7 @@ function renderKlantDetail(db, customerId) {
 function renderNavigation(route) {
   const items = [
     ['/', 'Overview'],
+    ['/doelen', 'Doelen 2027'],
     ['/analyse', 'Analyse'],
     ['/acquisitie', 'Acquisitie'],
     ['/projecten', 'Projecten'],
@@ -1753,6 +1755,7 @@ function renderPage(db, route) {
     case '/finance':   return renderFinance(db);
     case '/klanten':   return renderKlanten(db);
     case '/uitbesteding': return renderUitbesteding(db, { escapeHtml });
+    case '/doelen':    return renderDoelen({ escapeHtml });
     case '/afsluiting': return renderAfsluiting(db, { escapeHtml, settlementsError: db.settlementsError });
     default:           return renderOverview(db);
   }

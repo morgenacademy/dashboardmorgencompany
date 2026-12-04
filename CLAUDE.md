@@ -52,7 +52,7 @@ Alles zit inline in dat ene bestand. Drie structuren sturen de tegelgrid aan:
 Haal alles wat in een attribuut belandt door `escapeHtml()`, ook `href`: de Teams-deeplink heeft een `&` in de querystring en belandt via `innerHTML` in de DOM.
 
 ### De SPA (`src/app.js`)
-Eén groot bestand. Hash-router (`#/`, `#/analyse`, `#/acquisitie`, `#/projecten`, `#/taken`, `#/finance`, `#/uitbesteding`, `#/klanten`, `#/afsluiting`). Rendering is **template-literals**: `renderApp()` bouwt een HTML-string en zet die in `#app`, daarna `attachEvents()`. Geen framework, geen virtual DOM — na elke mutatie volledig herrenderen. `main.js` (8 regels) doet alleen bootstrap: `renderApp()` bij DOMContentLoaded + `loadAll()`.
+Eén groot bestand. Hash-router (`#/`, `#/analyse`, `#/acquisitie`, `#/projecten`, `#/taken`, `#/finance`, `#/uitbesteding`, `#/klanten`, `#/afsluiting`, `#/doelen`). Rendering is **template-literals**: `renderApp()` bouwt een HTML-string en zet die in `#app`, daarna `attachEvents()`. Geen framework, geen virtual DOM — na elke mutatie volledig herrenderen. `main.js` (8 regels) doet alleen bootstrap: `renderApp()` bij DOMContentLoaded + `loadAll()`.
 
 ### Datalaag (`src/data/store.js`)
 Praat met Supabase via **lokaal gevendorde** `lib/vendor/supabase-js.js` (bewust géén runtime-import van esm.sh — dat brak het dashboard). Stateless: geen login, geen localStorage. Vijf tabellen:
@@ -105,6 +105,9 @@ Opdrachten die wij binnenhalen en door een ander laten uitvoeren: wat wij de kla
 - **Twee marges op één project, bewust.** De projectrij op `#/projecten` én de kaart op het projectdetail tonen *marge na uren*: omzet − directe kosten (ex btw) − `estimated_hours × INTERNAL_HOURLY_RATE` (€ 100). De Uitbesteding-tab toont de **cash**-marge: doorbelast − inkoop, zonder eigen uren. Daarom heet het label "marge na uren" zodra er uren op het project staan. Die twee berekeningen staan op twee plekken in `app.js` (`projectRow()` en `renderProjectDetail()`) — wijzig je er één, wijzig ze allebei, anders lopen rij en detail uiteen.
 - **Bedragen op de cent**, net als de Afsluiting-tab: bij uitbesteed werk is de marge soms dun. Percentages om dezelfde reden tot twee decimalen, zonder overbodige nullen (25% blijft 25%, 0,4% wordt geen 0%). Bij een omzet van nul of lager staat er een streepje in plaats van een percentage — `margePct` is daar 0, niet `Infinity` of een positief getal op een creditnota.
 - **Geen invoer op de tab, bewust.** Kostenregels zet Claude op verzoek rechtstreeks in Supabase; de tab is alleen-lezen.
+
+### Doelen 2027 (`src/ui/doelen.js`, route `#/doelen`)
+Statische spiegel van het Claude Doc "Portefeuilles 2027" (strategiedag 4-12-2026): portefeuilles met eigenaar, KPI's per kwartaal en de doorrekening van omzet en capaciteit. Geen Supabase en geen rekenlogica; alleen de totalen worden opgeteld. Het doc is leidend: pas eerst het doc aan en neem de wijziging dan over in de arrays bovenaan `doelen.js`.
 
 ### Funnel-vocabulaire (cross-cutting, zit in `app.js`)
 Ruwe `projects.pipeline_status` ≠ de buckets die de UI toont. `acquisitieBuckets(db)` vertaalt alles naar één gedeelde funnel: **Lead · Pending · Geaccepteerd · Gefactureerd · Betaald · Afgewezen**. Cruciaal:
