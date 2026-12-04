@@ -141,7 +141,7 @@ function dueTone(dateStr) {
   return 'info';
 }
 
-const appState = { route: '/', filters: {}, chartHidden: new Set(), editingTask: null, editingCustomer: null, editingTrip: null, tripFilters: {}, analyseIncludeOpen: true, actiepuntFilter: (() => { try { return localStorage.getItem('actiepuntFilter') || 'Iedereen'; } catch { return 'Iedereen'; } })() };
+const appState = { route: '/', filters: {}, chartHidden: new Set(), editingTask: null, editingCustomer: null, editingTrip: null, tripFilters: {}, analyseIncludeOpen: true, takenFilter: {}, actiepuntFilter: (() => { try { return localStorage.getItem('actiepuntFilter') || 'Iedereen'; } catch { return 'Iedereen'; } })() };
 
 const OWNER_OPTIONS = ['Harmen', 'Karin', 'Danielle', 'Harmen & Karin', 'Harmen & Danielle', 'Karin & Danielle'];
 
@@ -1216,11 +1216,58 @@ function renderProjectDetail(db, projectId) {
     </section>`;
 }
 
+// Filters op de Taken-tab: wie, klant of project (of intern), en maand van de deadline.
+function takenFilterOk(t, f, projectsById) {
+  if (f.wie && !String(t.owner || '').split('&').map((x) => x.trim()).includes(f.wie)) return false;
+  if (f.waar) {
+    const [soort, id] = f.waar.split(':');
+    if (soort === 'intern' && t.project_id) return false;
+    if (soort === 'p' && t.project_id !== id) return false;
+    if (soort === 'c' && projectsById[t.project_id]?.customer_id !== id) return false;
+  }
+  if (f.maand) {
+    if (f.maand === 'geen' ? !!t.due_date : String(t.due_date || '').slice(0, 7) !== f.maand) return false;
+  }
+  return true;
+}
+
+function renderTakenFilter(db, f, projectsById) {
+  const metTaken = new Set(db.tasks.map((t) => t.project_id).filter(Boolean));
+  const klanten = db.customers
+    .map((c) => ({ c, projecten: db.projects.filter((p) => p.customer_id === c.id && metTaken.has(p.id)) }))
+    .filter((k) => k.projecten.length)
+    .sort((a, b) => a.c.name.localeCompare(b.c.name, 'nl'));
+  const waarOpties = [`<option value="">Alle klanten en projecten</option>`,
+    `<option value="intern" ${f.waar === 'intern' ? 'selected' : ''}>Intern (actiepunten)</option>`,
+    ...klanten.map(({ c, projecten }) => `<optgroup label="${escapeHtml(c.name)}">
+      <option value="c:${escapeHtml(c.id)}" ${f.waar === `c:${c.id}` ? 'selected' : ''}>${escapeHtml(c.name)}: alle projecten</option>
+      ${projecten.map((p) => `<option value="p:${escapeHtml(p.id)}" ${f.waar === `p:${p.id}` ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
+    </optgroup>`)].join('');
+  const maanden = [...new Set(db.tasks.map((t) => String(t.due_date || '').slice(0, 7)).filter(Boolean))].sort();
+  const maandOpties = [`<option value="">Alle maanden</option>`,
+    ...maanden.map((m) => `<option value="${m}" ${f.maand === m ? 'selected' : ''}>${escapeHtml(fmtMonthKey(m))}</option>`),
+    `<option value="geen" ${f.maand === 'geen' ? 'selected' : ''}>Zonder deadline</option>`].join('');
+  const actief = f.wie || f.waar || f.maand;
+  return `<section class="panel">
+    <form id="taken-filter" class="filter-grid">
+      <label><span>Wie</span><select name="wie">
+        <option value="">Iedereen</option>
+        ${['Harmen', 'Karin', 'Danielle'].map((w) => `<option value="${w}" ${f.wie === w ? 'selected' : ''}>${w}</option>`).join('')}
+      </select></label>
+      <label><span>Klant of project</span><select name="waar">${waarOpties}</select></label>
+      <label><span>Maand (deadline)</span><select name="maand">${maandOpties}</select></label>
+      ${actief ? `<div class="filter-actions"><button type="button" class="button ghost" data-action="reset-taken-filter">Reset</button></div>` : ''}
+    </form>
+  </section>`;
+}
+
 function renderTaken(db) {
   const customersById = Object.fromEntries(db.customers.map((c) => [c.id, c]));
   const projectsById = Object.fromEntries(db.projects.map((p) => [p.id, p]));
-  const open = db.tasks.filter((t) => t.status !== 'done');
-  const done = db.tasks.filter((t) => t.status === 'done')
+  const f = appState.takenFilter || {};
+  const tasks = db.tasks.filter((t) => takenFilterOk(t, f, projectsById));
+  const open = tasks.filter((t) => t.status !== 'done');
+  const done = tasks.filter((t) => t.status === 'done')
     .sort((a, b) => (b.completed_at || '').localeCompare(a.completed_at || ''))
     .slice(0, 20);
   const overdue = open.filter((t) => relDays(t.due_date) !== null && relDays(t.due_date) < 0).sort((a, b) => (a.due_date || '').localeCompare(b.due_date || ''));
@@ -1275,11 +1322,12 @@ function renderTaken(db) {
   return `
     <section class="page-section">
       <div class="section-header"><div><h1>Taken</h1><p>Alles wat openstaat, gegroepeerd op urgentie.</p></div></div>
+      ${renderTakenFilter(db, f, projectsById)}
       ${overdue.length ? renderGroup(`Te laat (${overdue.length})`, overdue, 'danger') : ''}
       ${today.length ? renderGroup('Vandaag', today, 'warning') : ''}
       ${week.length ? renderGroup('Deze week', week, 'warning') : ''}
       ${later.length ? renderGroup('Later / zonder deadline', later, 'info') : ''}
-      ${!open.length ? `<section class="panel"><p class="empty-state">Geen open taken.</p></section>` : ''}
+      ${!open.length ? `<section class="panel"><p class="empty-state">${(f.wie || f.waar || f.maand) ? 'Geen open taken voor dit filter.' : 'Geen open taken.'}</p></section>` : ''}
       ${doneSection}
     </section>`;
 }
@@ -2057,6 +2105,16 @@ function attachEvents() {
       if (!confirm('Taak verwijderen?')) return;
       await deleteTask(id);
     });
+  });
+
+  // Taken: filters passen zich direct toe bij elke wijziging.
+  document.getElementById('taken-filter')?.addEventListener('change', (e) => {
+    appState.takenFilter = Object.fromEntries(new FormData(e.currentTarget).entries());
+    renderApp();
+  });
+  document.querySelector('[data-action="reset-taken-filter"]')?.addEventListener('click', () => {
+    appState.takenFilter = {};
+    renderApp();
   });
 
   // Doelen 2027: filter per persoon (onthouden in deze browser).

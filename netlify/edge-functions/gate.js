@@ -63,6 +63,10 @@ export default async (request) => {
     });
   }
 
+  // Agenda-feed: een agenda-app kan geen wachtwoord invullen. De function zelf
+  // weigert alles zonder geldige ?token= (AGENDA_TOKEN), dus hier doorlaten.
+  if (path === '/api/agenda' || path === '/.netlify/functions/agenda') return;
+
   // Statische assets altijd doorlaten (zodat de pagina kan stylen + laden).
   if (ASSET.test(path)) return;
 

@@ -22,6 +22,7 @@ node scripts/test-label-model.mjs          # regressietest voor label/kanaal-afl
 node scripts/test-analyse.mjs              # regressietest voor de Analyse-tab: model + gaps (geen netwerk nodig)
 node scripts/test-afsluiting.mjs           # regressietest voor de Afsluiting-tab: saldo Harmen/Karin (geen netwerk nodig)
 node scripts/test-uitbesteding.mjs         # regressietest voor de Uitbesteding-tab: marge op doorbelast werk (geen netwerk nodig)
+node scripts/test-agenda.mjs               # regressietest voor de agenda-feed: deadlines, afspraken, token (geen netwerk nodig)
 ```
 
 Let op: het `npm test`-commando uit de README bestaat **niet** (er is geen `test`-script). Gebruik de zes gerichte regressietests hierboven. De README beschrijft bovendien een **verouderde** architectuur (LocalStorage, `src/domain/`, `seed.js`, `products`/`deliveries`/`reviews`) die niet meer bestaat — **vertrouw de code, niet de README.**
@@ -110,6 +111,16 @@ Opdrachten die wij binnenhalen en door een ander laten uitvoeren: wat wij de kla
 Statische spiegel van het Claude Doc "Portefeuilles 2027" (strategiedag 4-12-2026): portefeuilles met eigenaar, KPI's per kwartaal en de doorrekening van omzet en capaciteit. Geen Supabase en geen rekenlogica; alleen de totalen worden opgeteld. Het doc is leidend: pas eerst het doc aan en neem de wijziging dan over in de arrays bovenaan `doelen.js`.
 
 - **Actiepunten bovenaan zijn wel live data**: gewone `tasks`-rijen zonder `project_id` (sinds 4-12-2026 nullable, `docs/sql/2026-12-04-tasks-intern-actiepunten.sql`), met de portefeuille in `tasks.portfolio`. Ze staan ook op de Taken-tab als "Intern · <portefeuille>". Afvinken, toevoegen en bewerken gaat via de bestaande taakdialoog; die toont bij een interne taak een portefeuillekeuze. Een taak met project krijgt `portfolio = null`. Het filter Iedereen/Harmen/Karin boven de actiepunten matcht op `owner` (een gedeeld punt "Harmen & Karin" staat bij allebei) en onthoudt de keuze per browser in `localStorage` (alleen een weergavevoorkeur, geen data).
+
+### Agenda-feed (`lib/agenda.mjs`, `/api/agenda`)
+iCalendar-feed met de deadlines (hele-dag-items, "vrij") en afspraken (`meeting_at`) van alle **open** taken, ook de interne actiepunten. Agenda-apps abonneren zich op `https://morgendashboard.netlify.app/api/agenda?token=<AGENDA_TOKEN>` en optioneel `&wie=Harmen` of `&wie=Karin` (een gedeelde taak "Harmen & Karin" staat in beide). Afvinken in het dashboard haalt het item bij de volgende verversing weer uit de agenda.
+
+- **Beveiliging is de token, niet de gate.** Een agenda-app kan geen wachtwoordpagina invullen, dus `gate.js` laat `/api/agenda` door. De function weigert zonder geldige `?token=` (403) en staat helemaal uit zolang `AGENDA_TOKEN` niet in Netlify staat (503). Token gelekt? Nieuwe waarde zetten, opnieuw deployen, en opnieuw abonneren.
+- Pure opbouw in `buildAgendaIcs()`, getest in `scripts/test-agenda.mjs`. De data komt via de Supabase-REST-API met dezelfde publieke anon-key als de app.
+- Raakt vier plekken: `lib/agenda.mjs`, `netlify/functions/agenda.mjs`, `_redirects` en `server.js` (geeft text/calendar terug, geen JSON, dus niet via `apiRoutes`), plus de uitzondering in `gate.js`.
+
+### Taken-filters (`#/taken`)
+Wie, klant of project (of "Intern" voor actiepunten), en maand van de deadline. `takenFilterOk()` en `renderTakenFilter()` in `app.js`; het filter leeft alleen in `appState.takenFilter` en past zich toe bij elke wijziging.
 
 ### Funnel-vocabulaire (cross-cutting, zit in `app.js`)
 Ruwe `projects.pipeline_status` ≠ de buckets die de UI toont. `acquisitieBuckets(db)` vertaalt alles naar één gedeelde funnel: **Lead · Pending · Geaccepteerd · Gefactureerd · Betaald · Afgewezen**. Cruciaal:
