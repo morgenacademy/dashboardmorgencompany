@@ -12,6 +12,9 @@ const data = {
     { id: 't3', project_id: null, title: 'Later', status: 'open', due_date: '2027-04-30', owner: 'Harmen' },
     { id: 't4', project_id: null, title: 'Klaar', status: 'done', due_date: '2027-02-01', owner: 'Harmen' },
     { id: 't5', project_id: null, title: 'Geen datum', status: 'open', owner: 'Harmen' },
+    { id: 'l1', project_id: null, lijst: 'Overzetting BV', title: 'KvK', status: 'open', due_date: '2027-02-15', owner: 'Harmen' },
+    { id: 'l2', project_id: null, lijst: 'Overzetting BV', title: 'Bank', status: 'open', due_date: '2027-03-03', owner: 'Harmen & Karin' },
+    { id: 'l3', project_id: null, lijst: 'Overzetting BV', title: 'Notaris', status: 'open', due_date: '2027-05-01', owner: 'Notaris' },
   ],
   finance: [
     { type: 'income', date: '2027-01-10', amount: 10000, payment_status: 'ontvangen' },
@@ -29,6 +32,8 @@ assert.deepEqual(harmen.dezeWeek.map((t) => t.title), ['Architectuur'], 'gedeeld
 assert.equal(harmen.open, 3, 'afgevinkt telt niet');
 assert.deepEqual(karin.teLaat.map((t) => t.context), ['Klant A']);
 assert.deepEqual(karin.dezeWeek.map((t) => t.context), ['intern · Build']);
+assert.deepEqual(m.lijsten, [{ naam: 'Overzetting BV', open: 3, teLaat: 1, dezeWeek: 1,
+  perPersoon: [{ wie: 'Harmen', open: 2 }, { wie: 'Karin', open: 1 }] }], 'lijsttaken samengevat, niet per persoon');
 assert.equal(m.omzet.gerealiseerd, 15000, 'alleen gefactureerd en ontvangen in dit jaar');
 assert.equal(m.omzet.toegezegd, 3000);
 assert.equal(m.omzet.doel, 100000);
@@ -37,6 +42,8 @@ const card = buildWeekoverzicht(data, { today });
 const tekst = card.attachments[0].content.body.map((b) => b.text).join('\n');
 assert.match(tekst, /Omzet 2027: \*\*15\.000\*\* van 100\.000 \(15%\), plus 3\.000 toegezegd/);
 assert.match(tekst, /Te laat \(1\)/);
+assert.match(tekst, /\*\*Overzetting BV\*\*: 3 open \(Harmen 2, Karin 1\), 1 te laat, 1 deze week/);
+assert.doesNotMatch(tekst, /KvK/, 'lijstitems niet los in het bericht');
 assert.match(tekst, /- Offerte \(20 feb\., Klant A\)|- Offerte \(20 feb, Klant A\)/);
 assert.equal(card.attachments[0].contentType, 'application/vnd.microsoft.card.adaptive');
 
