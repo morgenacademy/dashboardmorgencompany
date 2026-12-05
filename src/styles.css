@@ -1146,3 +1146,37 @@ textarea { resize: vertical; min-height: 130px; }
 .ub-marge .ub-pct { display: block; font-weight: 600; font-size: .74rem; color: var(--text-muted); }
 .ub-neg { color: var(--tone-danger); }
 .ub-total td { font-weight: 700; color: var(--text-primary); border-top: 1px solid var(--glass-border); padding-top: 12px; }
+
+/* Doelen 2027 (src/ui/doelen.js): lange teksten in de cellen laten afbreken. */
+.doelen-page .an-table td, .doelen-page .an-table th { white-space: normal; vertical-align: top; }
+.doelen-page .an-table td:first-child { white-space: nowrap; }
+.doelen-page .an-table td strong { color: var(--text-primary); }
+.doelen-kop { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.doelen-kop .eyebrow { margin: 0; }
+.doelen-page .an-table td:first-child:has(input) { width: 28px; }
+.doelen-telaat { color: var(--danger, #ff6b6b); font-weight: 600; }
+.doelen-klaar { text-decoration: line-through; color: var(--text-muted); }
+.doelen-afgerond { margin-top: 12px; }
+.doelen-afgerond summary { cursor: pointer; color: var(--text-secondary); font-size: .86rem; }
+.doelen-acties { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.doelen-filters { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
+.doelen-filter { border: 0; background: transparent; color: var(--text-secondary); font: inherit; font-size: .82rem; padding: 5px 12px; border-radius: 999px; cursor: pointer; }
+.doelen-filter span { opacity: .6; margin-left: 4px; font-variant-numeric: tabular-nums; }
+.doelen-filter.is-active { background: var(--accent, #c8f560); color: #1a1030; font-weight: 600; }
+.doelen-filter.is-active span { opacity: .8; }
+
+/* Lijsten (checklists zoals Overzetting BV) op de Taken-pagina */
+.lijst > summary { cursor: pointer; list-style: none; }
+.lijst > summary::-webkit-details-marker { display: none; }
+.lijst > summary h2::before { content: '▸ '; color: var(--text-muted); }
+.lijst[open] > summary h2::before { content: '▾ '; }
+.lijst-groep { margin: 10px 0 0; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 10px; }
+.lijst-groep > summary { cursor: pointer; padding: 4px 0; }
+.lijst-groep .table-wrap { margin-top: 8px; }
+.task-dialog__delete { margin-right: auto; color: #FF8FB6; }
+
+/* Wie-kolom: ronde foto's */
+.avatars { display: inline-flex; align-items: center; }
+.avatar { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; border: 2px solid var(--bg, #14101f); }
+.avatars .avatar + .avatar { margin-left: -8px; }
+.avatar--tekst { display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 600; background: rgba(255,255,255,0.12); color: var(--text-muted); }
