@@ -10,13 +10,13 @@ ritten.json:
 {
   "periode": "2026-11",            # een maand (JJJJ-MM) of een jaar (JJJJ)
   "persoon": "Karin",
-  "kop": "Karin van Tongerlo, Morgen Academy, Vianendreef 86, 4841 LG Prinsenbeek",
+  "kop": "Naam, bedrijf, adres",
   "tarief": 0.25,                  # euro per km
   "toelichting": "Eigen auto, ... ",  # optioneel, komt na de kop
   "opgesteld": "2026-12-01",       # optioneel, standaard vandaag
   "ritten": [
-    {"datum": "2026-11-06", "van": "Vianendreef 86, Prinsenbeek",
-     "naar": "Onderwijsboulevard 225, 's-Hertogenbosch", "doel": "MKB Boost sessie 1",
+    {"datum": "2026-11-06", "van": "Thuisadres, Plaats",
+     "naar": "Straat 1, Plaats", "doel": "Training klant X",
      "km": 90}
   ]
 }
