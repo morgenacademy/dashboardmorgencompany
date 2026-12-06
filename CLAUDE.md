@@ -26,9 +26,10 @@ node scripts/test-agenda.mjs               # regressietest voor de agenda-feed: 
 node scripts/test-weekoverzicht.mjs        # regressietest voor het Teams-weekoverzicht (geen netwerk nodig)
 node scripts/test-teamsbot.mjs            # regressietest voor de Teams-bot (@Todo taak/klaar/open; geen netwerk nodig)
 node scripts/weekoverzicht.mjs --dry       # toon het weekoverzicht met echte data, verstuurt niets
+python3 scripts/ritoverzicht.py --test      # rekencontrole voor het ritoverzicht (km × tarief, bestandsnaam)
 ```
 
-Let op: het `npm test`-commando uit de README bestaat **niet** (er is geen `test`-script). Gebruik de zes gerichte regressietests hierboven. De README beschrijft bovendien een **verouderde** architectuur (LocalStorage, `src/domain/`, `seed.js`, `products`/`deliveries`/`reviews`) die niet meer bestaat — **vertrouw de code, niet de README.**
+Let op: het `npm test`-commando uit de README bestaat **niet** (er is geen `test`-script). Gebruik de gerichte regressietests hierboven. De README beschrijft bovendien een **verouderde** architectuur (LocalStorage, `src/domain/`, `seed.js`, `products`/`deliveries`/`reviews`) die niet meer bestaat — **vertrouw de code, niet de README.**
 
 **Een UI-wijziging verifiëren.** Voor de rekenmodellen zijn er regressietests, voor de twee pagina's niet. Wat hier werkt: `npm start`, dan headless Chromium (Playwright) tegen `http://localhost:4173`, `/api/*` stubben met een vast antwoord, en de tegels echt aanklikken. Zo controleer je volgorde, flyout-inhoud, hrefs en JS-fouten zonder Netlify of Supabase nodig te hebben.
 
@@ -127,6 +128,9 @@ Elke maandag 07:00 UTC post `netlify/functions/weekoverzicht.mjs` (Netlify sched
 
 ### Skill `morgen-todo` (`skills/morgen-todo/`)
 Claude-skill voor Harmen en Karin: stelt in gesprekken voor todo's op de lijst te zetten of af te vinken (pas na een ja). `scripts/todo.py` (alleen stdlib) leest en schrijft `tasks` via de Supabase REST-API met de anon-sleutel; vangnet is de Supabase-connector of een `@Todo`-regel voor Teams. Wijzig je velden of regels van taken, werk dan ook deze skill bij en upload de zip opnieuw in de Claude-organisatie.
+
+### Skill `morgen-ritten` en het ritoverzicht (`scripts/ritoverzicht.py`)
+Karins zakelijke kilometers komen uit haar Morgen-agenda. De skill `morgen-ritten` (in Karins Claude-account, bewust niet in deze publieke repo: er staan adressen in) vraagt bij elke afspraak op locatie naar van, naar en km, en zet bovenaan de beschrijving één regel `Rit: <van> → <naar> · <km> km v.v.` (locatie = naar-adres). Een geplande taak maakt op de 1e van de maand het ritoverzicht van de vorige maand: items met een `Rit:`-regel gaan erin, zakelijke afspraken op locatie zonder die regel komen als "te checken" in de samenvatting en niet in de PDF. `scripts/ritoverzicht.py` (alleen reportlab) maakt de PDF uit een JSON met ritten en geeft de bestandsnaam `JJMMDD Ritoverzicht <maand> <jaar> Karin EUR x,xx.pdf`. Tarief € 0,25 per km (2026, ook 2027 tenzij anders). Het overzicht boekt niets in Supabase; ritten uit het rittenformulier (`category='Kilometers'`) blijven daar los van.
 
 ### Teams-bot (`@Todo` in het kanaal)
 Uitgaande Teams-webhook ("Outgoing webhook", aangemaakt via Team beheren > Apps) post elk `@Todo`-bericht naar `/api/teams` (`netlify/functions/teams.mjs` -> `lib/teamsbot.mjs`). Beveiliging: HMAC-SHA256 over de body met het base64-geheim uit Teams, als geheime env-var `TEAMS_OUTGOING_SECRET`; zonder die var 503, bij een foute handtekening 401. `gate.js` laat `/api/teams` door. Commando's: `taak <titel> [voor Karin|Harmen|ons] [op vrijdag|12 dec|15-1]` (standaard eigenaar = afzender, intern, geen project), `klaar <woorden>` of `klaar #code` (bij meerdere treffers een keuzelijst; eigen taak wint), `open [naam]`, `help`. Antwoord moet binnen 5 seconden. Pure delen getest in `scripts/test-teamsbot.mjs`.
