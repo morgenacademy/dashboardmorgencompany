@@ -25,6 +25,8 @@ node scripts/test-uitbesteding.mjs         # regressietest voor de Uitbesteding-
 node scripts/test-agenda.mjs               # regressietest voor de agenda-feed: deadlines, afspraken, token (geen netwerk nodig)
 node scripts/test-weekoverzicht.mjs        # regressietest voor het Teams-weekoverzicht (geen netwerk nodig)
 node scripts/test-teamsbot.mjs            # regressietest voor de Teams-bot (@Todo taak/klaar/open; geen netwerk nodig)
+node scripts/test-werk.mjs                # regressietest voor Werk & omzet: agenda herkennen, uren, per opdracht (geen netwerk nodig)
+node scripts/import-agenda.mjs agenda.json --van 2026-01-01 --tot 2027-06-30 --dry   # agenda -> work_sessions, eerst --dry
 node scripts/weekoverzicht.mjs --dry       # toon het weekoverzicht met echte data, verstuurt niets
 ```
 
@@ -109,6 +111,17 @@ Opdrachten die wij binnenhalen en door een ander laten uitvoeren: wat wij de kla
 - **Twee marges op één project, bewust.** De projectrij op `#/projecten` én de kaart op het projectdetail tonen *marge na uren*: omzet − directe kosten (ex btw) − `estimated_hours × INTERNAL_HOURLY_RATE` (€ 100). De Uitbesteding-tab toont de **cash**-marge: doorbelast − inkoop, zonder eigen uren. Daarom heet het label "marge na uren" zodra er uren op het project staan. Die twee berekeningen staan op twee plekken in `app.js` (`projectRow()` en `renderProjectDetail()`) — wijzig je er één, wijzig ze allebei, anders lopen rij en detail uiteen.
 - **Bedragen op de cent**, net als de Afsluiting-tab: bij uitbesteed werk is de marge soms dun. Percentages om dezelfde reden tot twee decimalen, zonder overbodige nullen (25% blijft 25%, 0,4% wordt geen 0%). Bij een omzet van nul of lager staat er een streepje in plaats van een percentage — `margePct` is daar 0, niet `Infinity` of een positief getal op een creditnota.
 - **Geen invoer op de tab, bewust.** Kostenregels zet Claude op verzoek rechtstreeks in Supabase; de tab is alleen-lezen.
+
+### Werk & omzet (`src/werk-model.js` + `src/ui/werk.js`, route `#/werk`)
+Wanneer leveren we, en hoe verhoudt dat werk zich tot de omzet (die pas later, op factuurdatum, binnenkomt). Per maand (heel 2026) of per week (laatste halfjaar), tot 13 weken vooruit: gestapelde uren per soort (levering, voorbereiding, overleg, sales, reistijd) naast de omzet. Plus per opdracht uren tegen omzet en "geleverd na de laatste factuur", en een vraaglijst voor agenda-items die niet herkend zijn. Pure kern `werkModel(db)` en de herkenning (`sessiesUitEvent`, `effectieveUren`) in `src/werk-model.js`, gedeeld met het import-script; getest in `scripts/test-werk.mjs`. Schema: `docs/sql/2026-12-14-werk-sessies.sql`.
+
+- **Bron is de agenda, niet het dashboard.** Harmen en Karin plannen klantwerk vanuit de gedeelde agenda `totmorgen@morgenacademy.nl` en nodigen de uitvoerder uit; Karins eigen agenda geeft haar voorbereidingsblokken. Claude leest beide met de Microsoft 365-koppeling (`outlook_calendar_search`, `calendarOwnerEmail` voor totmorgen@), zet ze als JSON neer en draait `scripts/import-agenda.mjs` (eerst `--dry`). Zonder netwerk naar Supabase: `--db` + `--sql` en de SQL via `execute_sql`.
+- **Titels worden nooit hernoemd.** Herkenning, in deze volgorde: eerder bevestigde titel, klantnaam of alias in de titel (`customers.aliases`), maildomein van een deelnemer (`customers.email_domains`). Bij de klant kiest `kiesProject()` de opdracht die op die datum liep. Nieuwe klant of afkorting? Vul die twee kolommen aan, niet de code.
+- **Wie:** naam vooraan in de titel ("Harmen: DPG Media cohort 2") wint van de deelnemers karin@/harmen@ (ai@morgencompany.com = Karin); anders de eigenaar van de agenda; anders `Team`. Eén rij per uitvoerder.
+- **Id zonder Outlook-id:** `sessieId()` hasht start, eind en titel, zodat hetzelfde item in totmorgen@ en in Karins agenda één rij is. Verplaatst of hernoemd = nieuwe rij; de import verwijdert rijen in het ingelezen venster die niet meer in de agenda staan (ook bevestigde) en de koppeling gaat via de titel mee.
+- **Bevestigd blijft staan.** `confirmed = true` (gezet via de vraaglijst) overschrijft de import niet. `ignored = true` = geen klantwerk, telt nergens mee; geldt via de titel ook voor latere items.
+- **Uren tellen één keer.** Per persoon per dag als vereniging van blokken; bij overlap krijgt het belangrijkste item de minuten (gekoppeld aan opdracht > aan klant > ongekoppeld; levering > overleg > voorbereiding > sales > reistijd). Alleen aan een klant gekoppelde items tellen in de grafiek.
+- **Omzet** is dezelfde definitie als elders: `gefactureerd` + `ontvangen` op `date`; `verwacht` staat apart als toegezegd. Niet uit Avans, privé of afgewezen items: `isUitgesloten()` slaat die bij de import over.
 
 ### Doelen 2027 (`src/ui/doelen.js`, route `#/doelen`)
 Statische spiegel van het Claude Doc "Portefeuilles 2027" (strategiedag 4-12-2026): portefeuilles met eigenaar, KPI's per kwartaal en de doorrekening van omzet en capaciteit. Geen Supabase en geen rekenlogica; alleen de totalen worden opgeteld. Het doc is leidend: pas eerst het doc aan en neem de wijziging dan over in de arrays bovenaan `doelen.js`.

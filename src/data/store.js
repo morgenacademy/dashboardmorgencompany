@@ -36,6 +36,8 @@ let cache = {
   finance: [],
   settlements: [],
   settlementsError: null,
+  workSessions: [],
+  workSessionsError: null,
   loading: true,
   error: null,
 };
@@ -86,8 +88,9 @@ export async function loadAll() {
       supabase.from('tasks').select('*').order('due_date', { ascending: true, nullsFirst: false }),
       supabase.from('finance_entries').select('*').order('date', { ascending: false }),
       supabase.from('settlements').select('*').order('date', { ascending: true }),
+      supabase.from('work_sessions').select('*').order('start_at', { ascending: true }),
     ]), 6000, 'loadAll');
-    const [customers, projects, tasks, finance, settlements] = result;
+    const [customers, projects, tasks, finance, settlements, workSessions] = result;
     // settlements (Afsluiting voor BV) is optioneel: ontbreekt de tabel nog,
     // dan blijft de rest van het dashboard gewoon werken.
     const firstError = [customers, projects, tasks, finance].find((r) => r.error)?.error;
@@ -99,6 +102,9 @@ export async function loadAll() {
       finance: finance.data || [],
       settlements: settlements.error ? [] : (settlements.data || []),
       settlementsError: settlements.error ? (settlements.error.message || String(settlements.error)) : null,
+      // work_sessions (Werk & omzet) is net als settlements optioneel.
+      workSessions: workSessions.error ? [] : (workSessions.data || []),
+      workSessionsError: workSessions.error ? (workSessions.error.message || String(workSessions.error)) : null,
       loading: false,
       error: null,
     };
@@ -156,6 +162,16 @@ export async function upsertFinance(entry) {
 
 export async function deleteFinance(id) {
   const { error } = await supabase.from('finance_entries').delete().eq('id', id);
+  if (error) throw error;
+  await loadAll();
+}
+
+// Werk & omzet: koppelingen uit de vraaglijst. Meerdere rijen tegelijk, zodat
+// een antwoord ook geldt voor andere items met dezelfde titel.
+export async function upsertWorkSessions(rows) {
+  if (!rows.length) return;
+  const stamped = rows.map((r) => ({ ...r, updated_at: new Date().toISOString() }));
+  const { error } = await supabase.from('work_sessions').upsert(stamped);
   if (error) throw error;
   await loadAll();
 }

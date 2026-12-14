@@ -1180,3 +1180,15 @@ textarea { resize: vertical; min-height: 130px; }
 .avatar { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; border: 2px solid var(--bg, #14101f); }
 .avatars .avatar + .avatar { margin-left: -8px; }
 .avatar--tekst { display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 600; background: rgba(255,255,255,0.12); color: var(--text-muted); }
+
+/* Werk & omzet (#/werk) */
+.werk-kop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.werk-schakel { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.werk-sep { width: 1px; height: 24px; background: var(--glass-border); margin: 0 4px; }
+.button.small { height: 32px; padding: 0 .9rem; font-size: .8rem; }
+.werk-chart { margin-top: 12px; }
+.werk-vraag select { max-width: 260px; }
+.werk-knoppen { white-space: nowrap; }
+.werk-knoppen .button + .button { margin-left: 6px; }
+.werk-page details summary { cursor: pointer; }
+.werk-fact { padding-left: 20px !important; }
