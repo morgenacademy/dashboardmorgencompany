@@ -3,11 +3,14 @@ import {
   upsertProject, deleteProject,
   upsertTask, deleteTask,
   upsertCustomer, upsertFinance, deleteFinance, nextId,
+  upsertWorkSessions,
 } from './data/store.js';
 import { lineChart, barChart, dualLineChart, teamMonthlyChart } from './ui/charts.js';
 import { renderAnalyse } from './ui/analyse.js';
 import { renderAfsluiting } from './ui/afsluiting.js';
 import { renderUitbesteding } from './ui/uitbesteding.js';
+import { renderWerk } from './ui/werk.js';
+import { normTitle } from './werk-model.js';
 import { renderDoelen, PORTEFEUILLES } from './ui/doelen.js';
 import {
   actualExpenseEntries,
@@ -141,7 +144,7 @@ function dueTone(dateStr) {
   return 'info';
 }
 
-const appState = { route: '/', filters: {}, chartHidden: new Set(), editingTask: null, editingCustomer: null, editingTrip: null, tripFilters: {}, analyseIncludeOpen: true, takenFilter: {}, actiepuntFilter: (() => { try { return localStorage.getItem('actiepuntFilter') || 'Iedereen'; } catch { return 'Iedereen'; } })() };
+const appState = { route: '/', filters: {}, chartHidden: new Set(), editingTask: null, editingCustomer: null, editingTrip: null, tripFilters: {}, analyseIncludeOpen: true, takenFilter: {}, werkPeriode: 'maand', werkPersoon: 'Iedereen', actiepuntFilter: (() => { try { return localStorage.getItem('actiepuntFilter') || 'Iedereen'; } catch { return 'Iedereen'; } })() };
 
 const OWNER_OPTIONS = ['Harmen', 'Karin', 'Danielle', 'Harmen & Karin', 'Harmen & Danielle', 'Karin & Danielle'];
 // Taken (todo's) zijn alleen voor Harmen en Karin; Danielle blijft bij projecten en financiën.
@@ -1852,6 +1855,7 @@ function renderNavigation(route) {
     ['/analyse', 'Analyse'],
     ['/acquisitie', 'Acquisitie'],
     ['/projecten', 'Projecten'],
+    ['/werk', 'Werk & omzet'],
     ['/taken', 'Taken'],
     ['/finance', 'Finance'],
     ['/uitbesteding', 'Uitbesteding'],
@@ -1879,6 +1883,7 @@ function renderPage(db, route) {
     case '/finance':   return renderFinance(db);
     case '/klanten':   return renderKlanten(db);
     case '/uitbesteding': return renderUitbesteding(db, { escapeHtml });
+    case '/werk':      return renderWerk(db, { escapeHtml, periode: appState.werkPeriode, persoon: appState.werkPersoon });
     case '/doelen':    return renderDoelen(db, { escapeHtml, fmtDate, dueLabel, wie: appState.actiepuntFilter });
     case '/afsluiting': return renderAfsluiting(db, { escapeHtml, settlementsError: db.settlementsError });
     default:           return renderOverview(db);
@@ -1886,6 +1891,50 @@ function renderPage(db, route) {
 }
 
 function attachEvents() {
+  // --- Werk & omzet: weergave en vraaglijst ---
+  document.querySelectorAll('[data-action="werk-periode"]').forEach((btn) => btn.addEventListener('click', (e) => {
+    appState.werkPeriode = e.currentTarget.dataset.value;
+    renderApp();
+  }));
+  document.querySelectorAll('[data-action="werk-persoon"]').forEach((btn) => btn.addEventListener('click', (e) => {
+    appState.werkPersoon = e.currentTarget.dataset.value;
+    renderApp();
+  }));
+  const werkAntwoord = async (id, { negeer }) => {
+    const db = getDatabase();
+    const sessie = db.workSessions.find((s) => s.id === id);
+    if (!sessie) return;
+    const keuze = document.querySelector(`select[data-role="werk-project"][data-id="${CSS.escape(id)}"]`)?.value || '';
+    const kind = document.querySelector(`select[data-role="werk-soort"][data-id="${CSS.escape(id)}"]`)?.value || sessie.kind;
+    let customerId = null;
+    let projectId = null;
+    if (!negeer) {
+      if (keuze.startsWith('project:')) {
+        projectId = keuze.slice(8);
+        customerId = db.projects.find((p) => p.id === projectId)?.customer_id || null;
+      } else if (keuze.startsWith('klant:')) {
+        customerId = keuze.slice(6);
+      }
+      if (!customerId) { alert('Kies eerst een opdracht, of kies "Geen klantwerk".'); return; }
+    }
+    // Het antwoord geldt ook voor andere nog niet bevestigde items met dezelfde titel.
+    const titel = normTitle(sessie.title);
+    const rijen = db.workSessions
+      .filter((s) => s.id === id || (!s.confirmed && titel && normTitle(s.title) === titel))
+      .map((s) => ({
+        ...s,
+        customer_id: negeer ? s.customer_id : customerId,
+        project_id: negeer ? s.project_id : projectId,
+        kind,
+        ignored: !!negeer,
+        confirmed: true,
+        matched_by: negeer ? s.matched_by : 'handmatig',
+      }));
+    try { await upsertWorkSessions(rijen); } catch (err) { alert(`Opslaan mislukt: ${err.message || err}`); }
+  };
+  document.querySelectorAll('[data-action="werk-koppel"]').forEach((btn) => btn.addEventListener('click', (e) => werkAntwoord(e.currentTarget.dataset.id, { negeer: false })));
+  document.querySelectorAll('[data-action="werk-negeer"]').forEach((btn) => btn.addEventListener('click', (e) => werkAntwoord(e.currentTarget.dataset.id, { negeer: true })));
+
   // --- Analyse: open-offertes-switch (alleen presentatie, geen schrijfactie) ---
   document.querySelector('[data-action="toggle-open-offertes"]')?.addEventListener('change', (e) => {
     appState.analyseIncludeOpen = e.currentTarget.checked;
