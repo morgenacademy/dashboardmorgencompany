@@ -5,7 +5,7 @@
 // statische spiegel: pas eerst het doc aan en neem de wijziging dan hier over.
 // Geen rekenlogica; alleen render. Uitzondering: de actiepunten bovenaan zijn
 // gewone taken uit Supabase (tabel tasks) zonder project_id, met de portefeuille
-// in tasks.portfolio. Die zijn wel af te vinken en toe te voegen.
+// in tasks.portfolio (zonder portefeuille staan ze alleen op Taken). Die zijn wel af te vinken en toe te voegen.
 
 export const DOC_URL = 'https://claude.ai/artifact/3UzM7uEY4RoRgMuzBCNdQY';
 
@@ -105,10 +105,15 @@ export function doelenTotalen() {
   return { omzet, dagdelen };
 }
 
-// Interne actiepunten: taken zonder klantproject. Open eerst, op deadline
-// (zonder deadline achteraan), daarna op aanmaakdatum.
+// Actiepunten bij de doelen: interne taken (zonder klantproject, geen lijst)
+// die aan een portefeuille hangen. Losse interne todo's zonder portefeuille
+// (bv. via de Teams-bot of de skill morgen-todo) horen alleen op de Taken-tab.
+// Open eerst, op deadline (zonder deadline achteraan), daarna op aanmaakdatum.
+export function isActiepunt(t) {
+  return !t.project_id && !t.lijst && !!t.portfolio;
+}
 export function actiepunten(db) {
-  const intern = (db?.tasks || []).filter((t) => !t.project_id && !t.lijst);
+  const intern = (db?.tasks || []).filter(isActiepunt);
   const open = intern.filter((t) => t.status !== 'done').sort((a, b) =>
     (a.due_date || '9999').localeCompare(b.due_date || '9999')
     || (a.created_at || '').localeCompare(b.created_at || ''));

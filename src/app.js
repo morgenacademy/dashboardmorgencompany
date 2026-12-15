@@ -757,7 +757,9 @@ function renderOverview(db) {
               return [
                 t.project_id
                   ? `<a href="#/projecten/${escapeHtml(t.project_id)}"><strong>${escapeHtml(t.title)}</strong></a>`
-                  : `<a href="#/doelen"><strong>${escapeHtml(t.title)}</strong></a>`,
+                  : t.portfolio
+                    ? `<a href="#/doelen"><strong>${escapeHtml(t.title)}</strong></a>`
+                    : `<strong>${escapeHtml(t.title)}</strong>`,
                 t.project_id
                   ? `<span class="muted">${escapeHtml(customer?.name || '')}</span> · ${escapeHtml(proj?.name || '')}`
                   : `<span class="muted">Intern${t.portfolio ? ` · ${escapeHtml(t.portfolio)}` : ''}</span>`,
@@ -1244,7 +1246,7 @@ function renderTakenFilter(db, f, projectsById) {
     .filter((k) => k.projecten.length)
     .sort((a, b) => a.c.name.localeCompare(b.c.name, 'nl'));
   const waarOpties = [`<option value="">Alle klanten en projecten</option>`,
-    `<option value="intern" ${f.waar === 'intern' ? 'selected' : ''}>Intern (actiepunten)</option>`,
+    `<option value="intern" ${f.waar === 'intern' ? 'selected' : ''}>Intern (zonder project)</option>`,
     ...klanten.map(({ c, projecten }) => `<optgroup label="${escapeHtml(c.name)}">
       <option value="c:${escapeHtml(c.id)}" ${f.waar === `c:${c.id}` ? 'selected' : ''}>${escapeHtml(c.name)}: alle projecten</option>
       ${projecten.map((p) => `<option value="p:${escapeHtml(p.id)}" ${f.waar === `p:${p.id}` ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
@@ -1285,9 +1287,11 @@ function renderTaken(db) {
   const week = open.filter((t) => { const d = relDays(t.due_date); return d !== null && d > 0 && d <= 7; }).sort((a, b) => (a.due_date || '').localeCompare(b.due_date || ''));
   const later = open.filter((t) => { const d = relDays(t.due_date); return d === null || d > 7; });
 
-  // Een taak zonder project is een intern actiepunt (Doelen 2027).
+  // Een taak zonder project is intern; met portefeuille is het een actiepunt op Doelen 2027.
   const projectCell = (t) => {
-    if (!t.project_id) return `<a href="#/doelen"><span class="muted">Intern</span>${t.portfolio ? ` · ${escapeHtml(t.portfolio)}` : ''}</a>`;
+    if (!t.project_id) return t.portfolio
+      ? `<a href="#/doelen"><span class="muted">Intern</span> · ${escapeHtml(t.portfolio)}</a>`
+      : '<span class="muted">Intern</span>';
     const proj = projectsById[t.project_id];
     const cust = proj ? customersById[proj.customer_id] : null;
     return `<a href="#/projecten/${escapeHtml(t.project_id)}"><span class="muted">${escapeHtml(cust?.name || '')}</span> · ${escapeHtml(proj?.name || '')}</a>`;
@@ -2470,7 +2474,7 @@ function renderTaskDialog(db) {
         <label><span>Beschrijving</span><textarea name="description" rows="3">${escapeHtml(t.description || '')}</textarea></label>
         ${!t.project_id ? `<label><span>Portefeuille</span>
           <select name="portfolio">
-            <option value="">—</option>
+            <option value="">Geen (alleen op Taken)</option>
             ${PORTEFEUILLES.map((p) => `<option value="${escapeHtml(p.naam)}" ${p.naam === t.portfolio ? 'selected' : ''}>${escapeHtml(p.naam)}</option>`).join('')}
           </select>
         </label>` : ''}
