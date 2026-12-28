@@ -191,7 +191,7 @@ Eén finance-id per project, dus een map verslepen **werkt de bestaande regel bi
 - **`timeout` bestaat niet op deze Mac.** Gebruik geen `timeout ...` in shell-checks (faalt stil met exit 127); `spawnSync`'s `timeout`-optie doet dat werk.
 
 ## Afsluiting voor BV: werkwijze met Karin
-Karins kosten staan er sinds 04-12-2026 als **echte** regels in: 137 posten uit haar Jortt-administratie (`source='invoice'`, `owner` en `entity` op `Karin`), van 01-03-2025 t/m 23-10-2026. De geschatte maandbedragen (`fin_karin_actual_<jjjjmm>`, € 132,31 per maand) zijn daarmee weg; de tab toont geen geschatte posten meer bij Karin. Nog niet compleet: november en december 2026 ontbreken, en op een deel van de posten staat nog geen `vat_amount`. Doel: vóór 31-12-2026 ook die erin, zodat de tab `#/afsluiting` het juiste bedrag geeft. Jij (Claude) zet alles in Supabase met `execute_sql` (project `jeqvjtnxgxpjviwhjmzr`); de tab heeft bewust geen invoer. Zonder Supabase-koppeling in de sessie kun je dit niet doen: zeg dat dan meteen.
+Karins kosten staan er als **echte** regels in (`source='invoice'`, `owner` en `entity` op `Karin`), vooral uit haar Jortt-administratie. Peildatum 28-12-2026: 170 posten, van 01-03-2025 t/m 04-12-2026, laatst aangevuld op 22-12-2026. **Deze stand veroudert: haal hem altijd eerst uit Supabase voordat je Karin of Harmen vertelt wat er ontbreekt.** De geschatte maandbedragen (`fin_karin_actual_<jjjjmm>`, € 132,31 per maand) zijn daarmee weg; de tab toont geen geschatte posten meer bij Karin. November en december 2026 staan erin tot de aanvulling van 22-12-2026; wat Karin daarna nog betaalt, komt er begin januari 2027 bij. Op een deel van de posten staat geen `vat_amount`. Doel: alles t/m 31-12-2026 erin, zodat de tab `#/afsluiting` het juiste bedrag geeft. Jij (Claude) zet alles in Supabase met `execute_sql` (project `jeqvjtnxgxpjviwhjmzr`); de tab heeft bewust geen invoer. Zonder Supabase-koppeling in de sessie kun je dit niet doen: zeg dat dan meteen.
 
 **Begin van een sessie met Karin:** open `#/afsluiting` (of reken het na met `afsluitingModel`), noem het huidige saldo en het aantal geschatte posten, en loop daarna de lijst hieronder af. Lees na elke schrijfactie terug wat er in de tabel staat voordat je zegt dat het gelukt is.
 
@@ -211,8 +211,8 @@ Karins kosten staan er sinds 04-12-2026 als **echte** regels in: 137 posten uit 
    - De `fin_karin_actual_*`-schattingen zijn op 04-12-2026 allemaal verwijderd. Komt er ooit weer een maandschatting bij, haal hem weg zodra de echte posten van die maand binnen zijn: `delete from finance_entries where id like 'fin_karin_actual_%_202603';`. Laat de `fin_karin_kost_*`-regels staan: dat zijn prognose-templates (`manual` + `monthly`) en die tellen niet mee in de afsluiting.
    - Bekend en al opgenomen: Wix € 132 (26-03-2025, `fin_exp_2025_wix_1169710647`). Bekend maar nog niet opgenomen: Lovable $ 12,50 op 13-12-2025 (Mastercard 7114, bon in `Crediteuren/2025 Q4 Harmen`, naam eindigt op "(Karin)").
    - Herkennen wie betaald heeft: Harmen betaalt met Mastercard **9585** of de Rabo-rekening van Harmen van Heist B.V. Op Karins kaarten zijn eerder **7114** (Lovable) en **7476** (Anthropic) gezien.
-2. **Welke van haar facturen betaald zijn, en wanneer.** Nog open op gefactureerd: 202607-025 (€ 1.111), 202608-026 (€ 4,95), 202610-033 (€ 4,95) en 202610-035 (€ 800). Betaald? Verplaats de pdf in de acquisitie-map naar `5. Betaald` en draai de sync (eerst `--dry`). Zet ze niet los in Supabase. Let op: voor deze vier ligt nog géén pdf in de acquisitie-map — ze staan rechtstreeks in Supabase, dus de sync kan ze niet verschuiven. Zet de factuur-pdf er eerst in. (202607-021/022/023 zijn op 27-11-2026 door Karin bevestigd als betaald en via de map verwerkt.)
-3. **Haar omzet namens Morgen uit 2025.** Nu staan alleen Trappenfabriek Vermeulen (€ 765) en Mariette Reineke (€ 800) erin. Ontbreekt er iets, dan liefst via de acquisitie-map. Zonder pdf: een `income`-regel met `owner='Karin'`, `entity='Karin'`, `payment_status='ontvangen'` en het bedrag **ex btw**.
+2. **Welke van haar facturen betaald zijn, en wanneer.** Nog open op gefactureerd (peildatum 28-12-2026): 202607-025 (€ 1.111), 202611-046 (€ 1.532,50), 202611-047 (€ 800) en 202612-050 (€ 4,95). Betaald? Verplaats de pdf in de acquisitie-map naar `5. Betaald` en draai de sync (eerst `--dry`). Zet ze niet los in Supabase. Let op: controleer eerst of de factuur-pdf in de acquisitie-map ligt. Een factuur die alleen rechtstreeks in Supabase staat (zoals 202607-025), kan de sync niet verschuiven; zet de pdf er dan eerst in. (202607-021/022/023 zijn op 27-11-2026 door Karin bevestigd als betaald en via de map verwerkt.)
+3. **Haar omzet namens Morgen uit 2025.** Nu staan erin: Trappenfabriek Vermeulen (€ 765), Mariette Reineke (€ 800), factuur 202509-005 Velo Vital (€ 346,84) en factuur 202503-004 gedeelde websitekosten, deel Danielle (€ 44). Ontbreekt er iets, dan liefst via de acquisitie-map. Zonder pdf: een `income`-regel met `owner='Karin'`, `entity='Karin'`, `payment_status='ontvangen'` en het bedrag **ex btw**.
 4. **Eerdere onderlinge betalingen** tussen Karin en Harmen, bedrag ex btw:
    ```sql
    insert into settlements (id, date, from_person, to_person, amount, description)
@@ -223,16 +223,19 @@ Karins kosten staan er sinds 04-12-2026 als **echte** regels in: 137 posten uit 
 
 ### Klaar als
 - ~~Er staan geen geschatte posten meer bij Karin op de tab (de rode melding is weg).~~ Gehaald op 04-12-2026.
-- Haar kosten over november en december 2026 staan erin.
+- Haar kosten van na 22-12-2026 staan erin (november en december tot die datum zijn verwerkt).
 - De btw staat op de posten waar NL-btw op zit (zie “Open punten aan Karins kant”).
-- Alle juli-facturen hebben een definitieve status.
+- Alle facturen die nu op `gefactureerd` staan, hebben een definitieve status.
 - Harmen en Karin zijn het eens over de lijst "Al verrekend".
 - De bovenste zin op de tab is het bedrag dat overgemaakt wordt. Na die betaling voeg je hem toe als verrekening; dan staan beide regels op "—".
 
 ### Open punten aan Karins kant
-- **Btw ontbreekt op een deel van de posten.** 50 van de 137 regels hebben geen `vat_amount`. Bij buitenlandse SaaS met verlegde btw klopt dat; bij deze niet, want daar zit NL-btw op: de horecabonnen (samen € 757,69 — Kaiseki € 225, In de Zevende Hemel € 144,44, Meerbroeders € 143,80, Mace € 89,85, Eetcafe De Stip € 88,60, Nom Nom € 66), Parkeren € 33,55 en Marketing € 330. Horeca is 9% op eten en 21% op drank — niet schatten, de bon erbij pakken. Scheelt grofweg € 60–130 aan kosten en dus € 30–65 op het saldo.
+- **Btw ontbreekt op een deel van de posten.** 64 van de 170 regels hebben geen `vat_amount` (peildatum 28-12-2026). Bij buitenlandse SaaS met verlegde btw en bij kilometers klopt dat. Op deze zit wel NL-btw: de horecabonnen (samen € 757,69 — Kaiseki € 225, In de Zevende Hemel € 144,44, Meerbroeders € 143,80, Mace € 89,85, Eetcafe De Stip € 88,60, Nom Nom € 66), de diners van december (€ 653 en € 102,50), Parkeren € 33,55 en € 10,50 en Marketing € 330. Horeca is 9% op eten en 21% op drank — niet schatten. **Leg bij horeca eerst aan de boekhouder voor of de btw eraf mag:** btw op eten en drinken in de horeca is normaal niet aftrekbaar, en dan hoort `vat_amount` leeg te blijven.
 - Ook binnen één leverancier is het inconsistent: twee identieke Canva-regels van € 12 waarvan er één wel en één geen btw heeft, en bij Anthropic (Claude) staat op één regel geen btw terwijl de andere € 3,78 hebben.
-- **Kosten van november en december 2026.** De laatste post is van 23-10-2026.
+- **Kosten van na 22-12-2026.** Begin januari 2027 bij Karin navragen.
+- **ChatGPT Business van 26-12-2026 (€ 52,01)** staat er nog niet in: factuur ontbreekt, en nog bevestigen dat Karin hem betaald heeft. De twee van november (€ 26,00 en € 25,38) staan er wel in.
+- **Claude/Anthropic:** drie posten in oktober 2026, geen in november en december. Navragen of dat klopt.
+- **Mogelijke dubbeling kilometers.** Het jaaroverzicht (`fin_exp_karin_2026_km_ritoverzicht`, 2.582 km, € 645,50) staat op verzoek van Karin (18-12-2026) naast de losse km-posten (samen 2.556 km, € 639). De aantallen liggen dicht bij elkaar: navragen of het andere ritten zijn. Niet zelf verwijderen.
 - Veel posten uit de Jortt-import staan op een verzameldatum (de 1e van de maand, vooral 01-03-2026 en 01-06-2026) in plaats van de echte betaaldatum. Dat klopt binnen het jaar, maar is geen betrouwbare maandverdeling.
 
 ### Open punten aan Harmens kant
