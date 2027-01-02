@@ -37,6 +37,7 @@ let cache = {
   settlements: [],
   settlementsError: null,
   loading: true,
+  loaded: false,
   error: null,
 };
 
@@ -76,8 +77,12 @@ function nukeStaleTokensAndReload() {
 }
 
 export async function loadAll() {
-  cache = { ...cache, loading: true, error: null };
-  emit();
+  // Alleen bij de eerste keer laden tonen we "Data laden…". Bij een verversing
+  // na een wijziging (taak afvinken, opslaan) blijft de pagina staan: anders
+  // wordt hij even kort, springt de browser naar boven en klappen de blokken dicht.
+  const eersteKeer = !cache.loaded;
+  cache = { ...cache, loading: eersteKeer, error: null };
+  if (eersteKeer) emit();
   console.log('[store] loadAll starting…');
   try {
     const result = await withTimeout(Promise.all([
@@ -100,6 +105,7 @@ export async function loadAll() {
       settlements: settlements.error ? [] : (settlements.data || []),
       settlementsError: settlements.error ? (settlements.error.message || String(settlements.error)) : null,
       loading: false,
+      loaded: true,
       error: null,
     };
     console.log('[store] loadAll ok:', { c: cache.customers.length, p: cache.projects.length, t: cache.tasks.length, f: cache.finance.length });

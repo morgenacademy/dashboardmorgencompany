@@ -141,7 +141,7 @@ function dueTone(dateStr) {
   return 'info';
 }
 
-const appState = { route: '/', filters: {}, chartHidden: new Set(), editingTask: null, editingCustomer: null, editingTrip: null, tripFilters: {}, analyseIncludeOpen: true, takenFilter: {}, actiepuntFilter: (() => { try { return localStorage.getItem('actiepuntFilter') || 'Iedereen'; } catch { return 'Iedereen'; } })() };
+const appState = { route: '/', filters: {}, chartHidden: new Set(), openDetails: {}, editingTask: null, editingCustomer: null, editingTrip: null, tripFilters: {}, analyseIncludeOpen: true, takenFilter: {}, actiepuntFilter: (() => { try { return localStorage.getItem('actiepuntFilter') || 'Iedereen'; } catch { return 'Iedereen'; } })() };
 
 const OWNER_OPTIONS = ['Harmen', 'Karin', 'Danielle', 'Harmen & Karin', 'Harmen & Danielle', 'Karin & Danielle'];
 // Taken (todo's) zijn alleen voor Harmen en Karin; Danielle blijft bij projecten en financiën.
@@ -1360,6 +1360,12 @@ function ownerAvatars(owner) {
     : `<span class="avatar avatar--tekst">${escapeHtml(n.slice(0, 2))}</span>`).join('')}</span>`;
 }
 
+// Open/dicht van de inklapbare lijstblokken onthouden we per paginabezoek, zodat
+// een herrender (na afvinken of opslaan) niet alles terugzet naar de standaard.
+function detailsOpen(key, standaard) {
+  return key in appState.openDetails ? appState.openDetails[key] : Boolean(standaard);
+}
+
 // Lijsten (checklists zoals Overzetting BV): één inklapbaar blok per lijst met
 // de tellers in de kop, daarbinnen per groep (stap) de open taken.
 function renderLijsten(taken) {
@@ -1388,14 +1394,16 @@ function renderLijsten(taken) {
       const items = alle.filter((t) => (t.groep || 'Overig') === g)
         .sort((a, b) => (a.status === 'done') - (b.status === 'done') || opDeadline(a, b));
       const nOpen = items.filter((t) => t.status !== 'done').length;
-      return `<details class="lijst-groep" ${nOpen && items.some((t) => t.status !== 'done' && relDays(t.due_date) !== null && relDays(t.due_date) <= 7) ? 'open' : ''}>
+      const groepKey = `groep:${naam}:${g}`;
+      const groepStandaard = nOpen && items.some((t) => t.status !== 'done' && relDays(t.due_date) !== null && relDays(t.due_date) <= 7);
+      return `<details class="lijst-groep" data-open-key="${escapeHtml(groepKey)}" ${detailsOpen(groepKey, groepStandaard) ? 'open' : ''}>
         <summary><strong>${escapeHtml(g)}</strong> <span class="muted">${nOpen ? `${nOpen} open` : 'klaar'}${items.length - nOpen ? ` · ${items.length - nOpen} klaar` : ''}</span></summary>
         <div class="table-wrap"><table class="data-table compact"><thead><tr><th></th><th>Taak</th><th>Wie</th><th>Deadline</th></tr></thead>
         <tbody>${items.map(rij).join('')}</tbody></table></div>
       </details>`;
     }).join('');
     return `<section class="panel lijst-panel">
-      <details class="lijst" ${teLaat || week ? 'open' : ''}>
+      <details class="lijst" data-open-key="${escapeHtml(`lijst:${naam}`)}" ${detailsOpen(`lijst:${naam}`, teLaat || week) ? 'open' : ''}>
         <summary class="panel-heading"><div><h2>${escapeHtml(naam)}</h2>
           <p>${open.length} open${klaar ? ` · ${klaar} klaar` : ''}${teLaat ? ` · <span style="color:#FF8FB6;">${teLaat} te laat</span>` : ''}${week ? ` · ${week} deze week` : ''}</p></div></summary>
         ${blokken}
@@ -1886,6 +1894,10 @@ function renderPage(db, route) {
 }
 
 function attachEvents() {
+  document.querySelectorAll('details[data-open-key]').forEach((el) => {
+    el.addEventListener('toggle', () => { appState.openDetails[el.dataset.openKey] = el.open; });
+  });
+
   // --- Analyse: open-offertes-switch (alleen presentatie, geen schrijfactie) ---
   document.querySelector('[data-action="toggle-open-offertes"]')?.addEventListener('change', (e) => {
     appState.analyseIncludeOpen = e.currentTarget.checked;
@@ -2370,10 +2382,16 @@ function attachEvents() {
   });
 }
 
+let lastRenderedRoute = null;
+
 export function renderApp() {
   const db = getDatabase();
   const route = parseRoute();
   const root = document.getElementById('app');
+  // Zelfde pagina opnieuw tekenen (na afvinken, opslaan, filter): scrollpositie
+  // vasthouden. Bij een andere route gedraagt de browser zich zoals altijd.
+  const routeKey = window.location.hash;
+  const scrollY = routeKey === lastRenderedRoute ? window.scrollY : null;
   root.innerHTML = `
     <div class="app-shell">
       <aside class="sidebar">
@@ -2393,6 +2411,8 @@ export function renderApp() {
     ${renderCustomerDialog(db)}
     ${renderTripDialog(db)}`;
   attachEvents();
+  lastRenderedRoute = routeKey;
+  if (scrollY !== null && !db.loading) window.scrollTo(0, scrollY);
   if (appState.editingTask) {
     const dlg = document.getElementById('task-dialog');
     if (dlg && !dlg.open) dlg.showModal();
